@@ -1179,18 +1179,22 @@
     }
   }
 
-  function populateDeckSelect(selectEl, currentQty){
+  function populateDeckSelect(selectEl, currentQty, importedLabel){
     const prev = selectEl.value;
     // Een lege qty ({}, na "geen deck") telt niet als geïmporteerd bestand (fase 3, 2026-11-28).
     const hasImported = !!(currentQty && Object.keys(currentQty).length > 0 && !decks.some(d => JSON.stringify(d.qty) === JSON.stringify(currentQty)));
     selectEl.innerHTML = '<option value="">— geen deck geselecteerd —</option>' +
       decks.map(d => `<option value="${d.id}">${escapeHtml(d.name) || "(naamloos deck)"} — ${deckCardCount(d)} kaarten</option>`).join("") +
-      (hasImported ? '<option value="__imported__">(geïmporteerd bestand)</option>' : "");
+      (hasImported ? `<option value="__imported__">${escapeHtml(importedLabel || "Geïmporteerd deck")} — ${Object.values(currentQty).reduce((a, b) => a + (b || 0), 0)} kaarten (bestand)</option>` : "");
     // "prev" kan ook "__imported__" zijn (net gezet door een import-handler,
     // vóór deze her-render) — dat is geen deck-id, dus dat geval moet apart
     // hersteld worden zolang de bijhorende optie nog bestaat (hasImported),
     // anders valt de select terug op "geen deck geselecteerd".
-    if (decks.some(d => d.id === prev) || (prev === "__imported__" && hasImported)) selectEl.value = prev;
+    // Een geïmporteerd deck is per definitie de actieve keuze (qty komt in geen enkel opgeslagen deck voor): altijd
+    // selecteren, ook als de select er net nog niet op stond (import-handler zette .value vóór de optie bestond —
+    // daardoor leek het alsof er niets gekozen was en wiste een klik op de optie het deck, zie change-handler).
+    if (hasImported) selectEl.value = "__imported__";
+    else if (decks.some(d => d.id === prev)) selectEl.value = prev;
   }
 
   function renderArenaSetup(){
@@ -1220,9 +1224,9 @@
     const starterRandomNote = document.getElementById("starter-random-note");
     if (starterRandomNote) starterRandomNote.style.display = soloMode ? "none" : "block";
 
-    populateDeckSelect(document.getElementById("my-deck-select"), myPendingPick.qty);
+    populateDeckSelect(document.getElementById("my-deck-select"), myPendingPick.qty, myPendingPick.deckLabel);
     renderMyDeckWarning();
-    if (soloMode) populateDeckSelect(document.getElementById("p2-deck-select"), soloP2Pick.qty);
+    if (soloMode) populateDeckSelect(document.getElementById("p2-deck-select"), soloP2Pick.qty, soloP2Pick.deckLabel);
 
     // Tegenstander-paneel (enkel relevant buiten solo-modus)
     if (!soloMode){
@@ -1246,7 +1250,9 @@
         } else if (oppSeat.collectionSig && oppSeat.collectionSig !== mySig){
           oppExtra = `<br><span style="color:var(--gold-soft);">ℹ Jullie collecties verschillen (${collectionSigCount(oppSeat.collectionSig)} kaarten bij hem/haar, ${collectionSigCount(mySig)} bij jou, of een andere wijzigingsdatum). Laad opnieuw van Drive als dat niet klopt.</span>`;
         }
-        oppBody.innerHTML = `<b>${escapeHtml(oppSeat.name)}</b> — ${escapeHtml(oppSeat.deckLabel || "deck")} (${count} kaarten)${oppExtra}`;
+        oppBody.innerHTML = count > 0
+          ? `<b>${escapeHtml(oppSeat.name)}</b> — ${escapeHtml(oppSeat.deckLabel || "deck")} (${count} kaarten)${oppExtra}`
+          : `<b>${escapeHtml(oppSeat.name)}</b> — nog geen deck gekozen`;
       }
     }
 
@@ -1396,6 +1402,8 @@
 
   document.getElementById("my-name").addEventListener("input", () => { pushMySeat(); updateArenaTotals(); updateStartButtonState(); });
   document.getElementById("my-deck-select").addEventListener("change", (e) => {
+    // De optie van een geïmporteerd bestand opnieuw kiezen is een no-op (anders wist dit het deck: 0 kaarten).
+    if (e.target.value === "__imported__") return;
     const deck = findDeck(e.target.value);
     myPendingPick = deck ? { qty: Object.assign({}, deck.qty), deckLabel: deck.name, deckId: deck.id } : { qty: {}, deckLabel: "" };
     pushMySeat(); updateArenaTotals(); updateStartButtonState();
@@ -1404,7 +1412,6 @@
     const file = e.target.files[0];
     if (file) importDeckFromFile(file, (picked) => {
       myPendingPick = { qty: picked.qty, deckLabel: picked.name };
-      document.getElementById("my-deck-select").value = "__imported__";
       pushMySeat(); renderArenaSetup();
     });
     e.target.value = "";
@@ -1412,16 +1419,16 @@
 
   document.getElementById("p2-name").addEventListener("input", updateArenaTotals);
   document.getElementById("p2-deck-select").addEventListener("change", (e) => {
+    if (e.target.value === "__imported__") return;
     const deck = findDeck(e.target.value);
-    soloP2Pick = deck ? { qty: Object.assign({}, deck.qty) } : { qty: {} };
+    soloP2Pick = deck ? { qty: Object.assign({}, deck.qty), deckLabel: deck.name } : { qty: {} };
     updateArenaTotals(); updateStartButtonState();
   });
   document.getElementById("p2-deck-import").addEventListener("change", (e) => {
     const file = e.target.files[0];
     if (file) importDeckFromFile(file, (picked) => {
-      soloP2Pick = { qty: picked.qty };
-      document.getElementById("p2-deck-select").value = "__imported__";
-      updateArenaTotals(); updateStartButtonState();
+      soloP2Pick = { qty: picked.qty, deckLabel: picked.name };
+      renderArenaSetup();
     });
     e.target.value = "";
   });
