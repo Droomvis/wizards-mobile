@@ -63,6 +63,8 @@ function readFilterValues(prefix){
     phase: document.getElementById(`${prefix}-filter-phase`).value,
     status: document.getElementById(`${prefix}-filter-status`).value,
     createdBy: document.getElementById(`${prefix}-filter-createdBy`).value,
+    // Optioneel filter (enkel aanwezig op pagina's met een select ${prefix}-filter-draftlegal): "" = alle, "yes" = draft legal, "no" = niet.
+    draftLegal: (document.getElementById(`${prefix}-filter-draftlegal`) || { value: "" }).value,
     sortKey: document.getElementById(`${prefix}-sort`).value
   };
 }
@@ -75,6 +77,8 @@ function matchesFilters(c, f){
   if (f.phase && c.phase !== f.phase) return false;
   if (f.status && c.status !== f.status) return false;
   if (f.createdBy && c.createdBy !== f.createdBy) return false;
+  if (f.draftLegal === "yes" && !c.draftLegal) return false;
+  if (f.draftLegal === "no" && c.draftLegal) return false;
   if (f.query){
     const hay = [c.name, c.type, c.theme, c.location, c.phase, c.status, c.gameText, c.flavorText, c.notes, c.createdBy, c.rarity, c.lastUpdatedBy, (c.tags || []).join(" "), (c.subtypes || []).join(" ")].join(" ").toLowerCase();
     if (!hay.includes(f.query)) return false;

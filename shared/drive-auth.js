@@ -90,6 +90,12 @@ const DriveAuth = (function(){
   // Gedeelde sessie tussen shell en lazy-geladen module-iframes (zelfde
   // origin vereist — dus via een lokale server draaien, niet file://).
   const SESSION_KEY = "wizards_shared_drive_session_v1";
+  // Kleine sleutel met enkel naam+wachtwoord (zonder de grote dataset), zodat een
+  // iframe ook kan inloggen als de volledige sessie niet in sessionStorage past.
+  const CREDS_KEY = "wizards_shared_drive_creds_v1";
+  // Geheugenkopie van de sessie: werkt ook als sessionStorage vol/geblokkeerd is
+  // (de shell geeft ze via window.parent door aan de iframes).
+  let memSession = null;
 
   function driveUrl(password){
     return DRIVE_BASE_URL + "?key=" + encodeURIComponent(password);
@@ -115,28 +121,55 @@ const DriveAuth = (function(){
   }
 
   function saveSession(username, password, data){
+    memSession = { username, password, data, savedAt: Date.now() };
     try {
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify({ username, password, data, savedAt: Date.now() }));
+      sessionStorage.setItem(CREDS_KEY, JSON.stringify({ username, password }));
     } catch (e) { /* ignore */ }
+    try {
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(memSession));
+    } catch (e) { /* te groot of geblokkeerd: geheugenkopie volstaat */ }
     try {
       localStorage.setItem(DRIVE_USERNAME_KEY, username);
     } catch (e) { /* ignore */ }
   }
 
   function loadSession(){
+    if (memSession && memSession.password && memSession.data) return memSession;
     try {
       const raw = sessionStorage.getItem(SESSION_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      if (!parsed || !parsed.password || !parsed.data) return null;
-      return parsed;
-    } catch (e) {
-      return null;
-    }
+      if (raw){
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.password && parsed.data) return parsed;
+      }
+    } catch (e) { /* ignore */ }
+    // Ingebed in de shell? Vraag de sessie rechtstreeks aan de shell (zelfde origin).
+    try {
+      if (window.parent && window.parent !== window && window.parent.DriveAuth){
+        const s = window.parent.DriveAuth.loadSession();
+        if (s && s.password && s.data) return s;
+      }
+    } catch (e) { /* cross-origin: negeren */ }
+    return null;
+  }
+
+  // Enkel naam + wachtwoord van deze tabsessie (ook zonder dataset).
+  function loadSessionCreds(){
+    const s = loadSession();
+    if (s) return { username: s.username, password: s.password };
+    try {
+      const raw = sessionStorage.getItem(CREDS_KEY);
+      if (raw){
+        const p = JSON.parse(raw);
+        if (p && p.password) return p;
+      }
+    } catch (e) { /* ignore */ }
+    return null;
   }
 
   function clearSession(){
+    memSession = null;
     try { sessionStorage.removeItem(SESSION_KEY); } catch (e) { /* ignore */ }
+    try { sessionStorage.removeItem(CREDS_KEY); } catch (e) { /* ignore */ }
   }
 
   function saveRemembered(username, password){
@@ -289,26 +322,11 @@ const DriveAuth = (function(){
         }
 
         if (statusEl) statusEl.textContent = "";
-        const formFields = document.getElementById("login-form-fields");
-        if (formFields) formFields.style.display = "none";
-
-        const lastEditText = document.getElementById("login-lastedit-text");
-        const lastEditBlock = document.getElementById("login-lastedit");
-        if (lastEditText) lastEditText.textContent = formatLastEdit(data.lastEditedBy, data.lastEditedAt);
-        if (lastEditBlock) lastEditBlock.style.display = "block";
-
-        if (btnContinue){
-          btnContinue.onclick = function(){
-            const overlay = document.getElementById("login-overlay");
-            if (overlay) overlay.classList.add("hidden");
-            onSuccess(data, { username: name, password: pass });
-          };
-        } else {
-          // Geen "verdergaan"-knop aanwezig: meteen doorgaan.
-          const overlay = document.getElementById("login-overlay");
-          if (overlay) overlay.classList.add("hidden");
-          onSuccess(data, { username: name, password: pass });
-        }
+        // Geen extra "Verdergaan"-stap meer: de laatste-wijziging-info staat al in
+        // de statusbalk, dus meteen doorgaan.
+        const overlay = document.getElementById("login-overlay");
+        if (overlay) overlay.classList.add("hidden");
+        onSuccess(data, { username: name, password: pass });
       } catch (err){
         const statusEl2 = document.getElementById("login-status");
         if (err && err.driveError){
@@ -329,6 +347,9 @@ const DriveAuth = (function(){
           statusEl2.className = "err";
         }
         if (btnLogin) btnLogin.disabled = false;
+        // Een stille poging (iframe) mislukte: toon het formulier alsnog.
+        const ov = document.getElementById("login-overlay");
+        if (ov) ov.classList.remove("hidden");
       }
     }
 
@@ -339,11 +360,20 @@ const DriveAuth = (function(){
     // Onthouden wachtwoord van dit apparaat? Vul in en meteen automatisch
     // inloggen — de gebruiker hoeft dan helemaal niets meer te doen.
     refreshForgetLink();
-    const remembered = loadRemembered();
-    if (remembered){
-      if (nameInput && remembered.username) nameInput.value = remembered.username;
-      if (passInput) passInput.value = remembered.password;
-      if (rememberBox) rememberBox.checked = true;
+    // Standaard onthouden (opt-out): de checkbox staat standaard aan.
+    if (rememberBox && !loadRemembered()) rememberBox.checked = true;
+
+    // Voorkeur: wachtwoord van deze tabsessie (shell), anders het onthouden wachtwoord.
+    const creds = loadSessionCreds() || loadRemembered();
+    if (creds){
+      if (nameInput && creds.username) nameInput.value = creds.username;
+      if (passInput) passInput.value = creds.password;
+      if (rememberBox && loadRemembered()) rememberBox.checked = true;
+      // In een iframe: formulier niet eens tonen terwijl we stil inloggen.
+      if (window.self !== window.top){
+        const ov = document.getElementById("login-overlay");
+        if (ov) ov.classList.add("hidden");
+      }
       attemptLogin(true);
     }
   }
@@ -412,6 +442,7 @@ const DriveAuth = (function(){
     fetchFullSync,
     saveSession,
     loadSession,
+    loadSessionCreds,
     clearSession,
     saveRemembered,
     loadRemembered,

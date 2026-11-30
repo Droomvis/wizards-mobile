@@ -28,6 +28,8 @@ const TYPE_COLOR_VAR = {
   Burden: "--c-burden"
 };
 
+// NB: `cost` hier is enkel WEERGAVE (toont/verbergt het kostveld en de pips). Welke types bij het casten
+// ook echt betalen is een spelregel en staat in shared/game-mechanics.js (CAST_COST_TYPES / castPaysCost).
 // Welke veldgroepen relevant zijn per kaarttype (stuurt enkel show/hide aan —
 // er wordt niets afgedwongen en onderliggende data gaat nooit verloren bij verbergen).
 const TYPE_CONFIG = {

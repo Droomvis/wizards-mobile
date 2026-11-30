@@ -77,9 +77,13 @@ function isSubtypeNameTaken(name, customSubtypes){
 // dit automatisch uitvoert — zie Interpreter-specificatie sectie 6.
 const TRIGGER_LIST = [
   "OnPlayed", "OnResolve", "OnEnterPlay", "OnLeavePlay",
-  "OnExhausted", "OnReady", "OnRest",
+  "OnExhausted", "OnReady", "OnRest", "OnOpponentRest",
   "StartOfTurn", "EndOfTurn",
-  "OnDiscard", "OnBanish", "OnDamaged"
+  "OnDiscard", "OnBanish", "OnDamaged",
+  // OnEnterHand (Consult-specificatie C5b, 2026-11-27): de kaart zelf komt in een hand (getrokken, via Consult naar de
+  // hand, of via een ReturnToHand-effect). Reactieve trigger voor DE KAART DIE HET OVERKOMT (bv. een Burden die
+  // meteen schade doet als je hem trekt). Handmatig slepen vuurt niets (besluit 2).
+  "OnEnterHand"
 ];
 
 // Acties: wat het effect concreet doet. Kan later 1-op-1 gekoppeld worden aan
@@ -92,7 +96,10 @@ const ACTION_LIST = [
   "Draw", "Discard", "Banish", "ReturnToHand",
   "GainAction", "GainSpite",
   "Exhaust", "Ready",
-  "Search"
+  "Search",
+  "Inflict",
+  // Consult (Consult-specificatie.txt, 2026-11-27): kijk naar kaarten in een zone, kies er enkele en verplaats ze.
+  "Consult"
 ];
 
 // Schadetype voor effecten met action:"Damage" (2026-10-10). Zelfde sleutels als
@@ -100,6 +107,43 @@ const ACTION_LIST = [
 // Niet van toepassing op een Attack (isAttack:true): daar volgt het type uit de
 // zone van de aanvallende kaart.
 const DAMAGE_TYPE_LIST = ["body", "mind", "soul"];
+
+// Kleur van de teller bij action:"AddCounter"/"RemoveCounter" (Stap 9b-2, 2026-11-22). "white" =
+// Time Counter (Slumber), "black" = damage (zelfde teller als counters.black in arena.html: zwart
+// plaatsen gedraagt zich als schade, incl. Vulnerable/dood). Bewust GEEN default: een ontbrekende
+// kleur wordt door de arena overgeslagen en in de builder met ⚠ gemarkeerd.
+const COUNTER_COLOR_LIST = ["white", "black"];
+
+// Velden van action:"Consult" (Consult-specificatie.txt, 2026-11-27). Wiens zone: het gewone `target`
+// (controller/opponent/...). `value` = X, het aantal te bekijken kaarten (enkel deck, tenzij consultAll).
+//  consultZone:   welke zone bekeken wordt
+//  consultFrom:   bij deck: de top of de onderkant
+//  consultAll:    alle kaarten van de zone (value genegeerd)
+//  consultPickMin/Max: hoeveel kaarten gekozen worden (max 0 = enkel kijken)
+//  consultAction: wat er met de GEKOZEN kaarten gebeurt (bestemming = altijd de zone van de EIGENAAR)
+//  consultRest:   wat er met de NIET-gekozen bekeken kaarten gebeurt (default stay = blijven liggen)
+//  consultFilter: welke kaarten KIESBAAR zijn ({ type, subtype }; leeg = alles). Bekijken blijft alles tonen.
+const CONSULT_ZONE_LIST = ["deck", "discard", "hand", "banished"];
+const CONSULT_FROM_LIST = ["top", "bottom"];
+const CONSULT_ACTION_LIST = ["discard", "hand", "banish", "topDeck", "bottomDeck"];
+const CONSULT_REST_LIST = ["stay", "topDeck", "bottomDeck", "discard", "banish"];
+
+function normalizeConsultFields(raw){
+  const f = (raw && raw.consultFilter && typeof raw.consultFilter === "object") ? raw.consultFilter : {};
+  return {
+    consultZone: CONSULT_ZONE_LIST.includes(raw.consultZone) ? raw.consultZone : "",
+    consultFrom: raw.consultFrom === "bottom" ? "bottom" : "top",
+    consultAll: !!raw.consultAll,
+    consultPickMin: Math.max(0, Math.floor(toNum(raw.consultPickMin, 1))),
+    consultPickMax: Math.max(0, Math.floor(toNum(raw.consultPickMax, 1))),
+    consultAction: CONSULT_ACTION_LIST.includes(raw.consultAction) ? raw.consultAction : "",
+    consultRest: CONSULT_REST_LIST.includes(raw.consultRest) ? raw.consultRest : "stay",
+    consultFilter: {
+      type: TYPE_LIST.includes(f.type) ? f.type : "",
+      subtype: typeof f.subtype === "string" ? f.subtype.trim() : ""
+    }
+  };
+}
 
 // Target: wie/wat het effect raakt. "chosen" laat de speler kiezen (koppelt
 // aan de bestaande openArenaChoice()-overlay in arena.html). "opponentZone"
@@ -113,6 +157,7 @@ const TARGET_LIST = [
   "opponentActiveWizard", "ownActiveWizard",
   "opponentZone",
   "allInPlay", "allOpponentInPlay", "allOwnInPlay",
+  "triggeringPlayer",
   "chosen"
 ];
 
@@ -132,19 +177,105 @@ const COST_TYPE_LIST = ["ExhaustSelf", "Spite", "Action", "Discard", "SelfVulner
    De cardbuilder gebruikt dit om opties en velden die (nog) niets doen te
    markeren met ⚠, zodat testers er niet per ongeluk op rekenen.
    >>> UPDATE DIT BLOK telkens arena.html iets nieuws afvuurt/ondersteunt. <<<
-   Bron van waarheid in de arena: fireDamageTriggerEffects (OnResolve/OnDiscard,
-   enkel action Damage), activateMinionAttack (enkel costs ExhaustSelf). -------- */
+   Bron van waarheid in de arena (arena.html): fireDirectActionEffects (DIRECT_ACTION_HANDLERS),
+   fireCardTriggerEffects (CARD_ACTION_HANDLERS), fireDamageTriggerEffects, fireInflictTriggerEffects
+   (per trigger-moment in die volgorde), de reactieve wachtrij (emitReactiveEvent/flushReactiveEvents),
+   activateMinionAttack en activateAbility (costs via payCosts in game-mechanics.js).
+   Stand 2026-11-24 (Effecten-traject Stap 0 t/m 10 afgerond): alle triggers in TRIGGER_LIST worden
+   afgevuurd; niet ondersteund blijven Heal, Search, ModifyStat, Discard (actie en cost), meervoudige
+   targets en een condition-parser. Zie Architectuur.txt (entry 2026-11-24) en Effecten-specificatie.txt. -------- */
 const EFFECT_SUPPORT = {
   // trigger -> acties die bij die trigger al werken
-  triggers: { OnResolve: ["Damage"], OnDiscard: ["Damage"] },
+  triggers: {
+    // Draw/GainAction/GainSpite (2026-11-21, Effecten-specificatie Stap 3): direct uitgevoerd
+    // via fireDirectTriggerEffects. Stap 4 (2026-11-21): ook bij OnPlayed (bij het casten),
+    // StartOfTurn (na het trekken) en EndOfTurn (na de discard); daar enkel directe acties.
+    // OnEnterPlay/OnLeavePlay (Stap 8, 2026-11-22): enkel automatische bronnen (een kaart die
+    // resolvet naar een in-play zone; een permanent die sterft door effect-schade). Handmatig
+    // slepen en de zoom-knoppen vuren niets (besluit 2).
+    OnEnterPlay: ["Damage", "Inflict", "Draw", "GainAction", "GainSpite", "ModifyShield", "Exhaust", "Ready", "AddCounter", "RemoveCounter", "ReturnToHand", "Banish"],
+    OnLeavePlay: ["Damage", "Inflict", "Draw", "GainAction", "GainSpite", "ModifyShield"],
+    OnPlayed: ["Draw", "GainAction", "GainSpite", "ModifyShield"],
+    StartOfTurn: ["Draw", "GainAction", "GainSpite", "ModifyShield", "Exhaust", "Ready", "AddCounter", "RemoveCounter", "ReturnToHand", "Banish"],
+    EndOfTurn: ["Draw", "GainAction", "GainSpite", "ModifyShield", "Exhaust", "Ready", "AddCounter", "RemoveCounter", "ReturnToHand", "Banish"],
+    // Exhaust/Ready (Stap 9b-1, 2026-11-22): kaart-effecten, enkel target self (bron ligt in play)
+    // of chosen (enkel OnResolve). Bij OnPlayed/OnDiscard/OnLeavePlay ligt de bron niet in play.
+    OnResolve: ["Damage", "Inflict", "Draw", "GainAction", "GainSpite", "ModifyShield", "Exhaust", "Ready", "AddCounter", "RemoveCounter", "ReturnToHand", "Banish"],
+    OnDiscard: ["Damage", "Inflict", "Draw", "GainAction", "GainSpite", "ModifyShield"],
+    OnRest: ["Inflict", "Draw", "GainAction", "GainSpite", "ModifyShield", "Exhaust", "Ready", "AddCounter", "RemoveCounter", "ReturnToHand", "Banish"],
+    OnOpponentRest: ["Inflict", "Draw", "GainAction", "GainSpite", "ModifyShield", "Exhaust", "Ready", "AddCounter", "RemoveCounter", "ReturnToHand", "Banish"],
+    // Reactieve triggers (Fase D, Stap 10, 2026-11-24): vuren voor DE KAART DIE HET OVERKOMT, enkel bij automatische
+    // bronnen (setting reactiveEffects). Zelfde acties als OnResolve; "chosen" kan hier niet (geen doelkeuze).
+    // Kaart-acties met target self werken bij OnExhausted/OnReady/OnDamaged (kaart ligt in play); bij OnBanish
+    // is self gemarkeerd (zie effectTargetNote). OnBanish vuurt vanuit elke zone (ook deck/hand/discard).
+    OnExhausted: ["Damage", "Inflict", "Draw", "GainAction", "GainSpite", "ModifyShield", "Exhaust", "Ready", "AddCounter", "RemoveCounter", "ReturnToHand", "Banish"],
+    OnReady: ["Damage", "Inflict", "Draw", "GainAction", "GainSpite", "ModifyShield", "Exhaust", "Ready", "AddCounter", "RemoveCounter", "ReturnToHand", "Banish"],
+    OnDamaged: ["Damage", "Inflict", "Draw", "GainAction", "GainSpite", "ModifyShield", "Exhaust", "Ready", "AddCounter", "RemoveCounter", "ReturnToHand", "Banish"],
+    OnBanish: ["Damage", "Inflict", "Draw", "GainAction", "GainSpite", "ModifyShield", "Exhaust", "Ready", "AddCounter", "RemoveCounter", "ReturnToHand", "Banish"],
+    // OnEnterHand (Consult-spec C5b): reactief, vuurt voor de kaart zelf. De kaart ligt in de hand, dus geen kaart-acties
+    // (self ligt niet in play). Draw kan hier wel, maar de diepte-regel (D1) stopt een kettingreactie.
+    OnEnterHand: ["Damage", "Inflict", "Draw", "GainAction", "GainSpite", "ModifyShield"]
+  },
   // trigger -> targets die een Damage-effect bij die trigger kan oplossen
   damageTargets: {
     OnResolve: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard", "opponentZone", "chosen"],
-    OnDiscard: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard", "opponentZone"]
+    OnDiscard: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard", "opponentZone"],
+    OnEnterPlay: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard", "opponentZone"],
+    OnLeavePlay: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard", "opponentZone"],
+    OnExhausted: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard", "opponentZone"],
+    OnReady: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard", "opponentZone"],
+    OnDamaged: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard", "opponentZone"],
+    OnBanish: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard", "opponentZone"],
+    OnEnterHand: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard", "opponentZone"]
   },
-  // kost-componenten die de arena al betaalt bij een Attack
-  costs: ["ExhaustSelf"]
+  // trigger -> targets die een Inflict-effect bij die trigger kan oplossen (2026-11-07).
+  // OnRest/OnOpponentRest vuren enkel bij de Rest van END TURN; "triggeringPlayer" is
+  // dan de speler die rust.
+  inflictTargets: {
+    OnResolve: ["chosen", "opponent", "opponentActiveWizard", "controller", "ownActiveWizard"],
+    OnDiscard: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard"],
+    OnEnterPlay: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard"],
+    OnLeavePlay: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard"],
+    OnExhausted: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard"],
+    OnReady: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard"],
+    OnDamaged: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard"],
+    OnBanish: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard"],
+    OnEnterHand: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard"],
+    OnRest: ["triggeringPlayer", "controller", "opponent"],
+    OnOpponentRest: ["triggeringPlayer", "controller", "opponent"]
+  },
+  // kost-componenten die de arena al betaalt bij een Attack (Stap 6, 2026-11-21: payCosts in
+  // game-mechanics.js). Discard ontbreekt bewust: de speler moet daarvoor kaarten kunnen kiezen.
+  costs: ["ExhaustSelf", "Spite", "Action", "SelfVulnerable"],
+  // Directe acties (2026-11-20, Effecten-specificatie.txt 5.1): worden niet via een
+  // stack-entry maar rechtstreeks uitgevoerd. Een trigger pas in `triggers` hierboven
+  // opnemen (en dus het ⚠ laten verdwijnen) zodra arena.html ze effectief afvuurt.
+  // ModifyShield (Stap 9b-4, 2026-11-23): schild +/- op een speler (schildtype in `damageType`, waarde mag
+  // negatief zijn, schild nooit onder 0). Het schild wordt nog niet afgetrokken bij schade (bekend gat).
+  directActions: ["Draw", "GainAction", "GainSpite", "ModifyShield"],
+  // targets voor directe acties (enkel spelertargets); "chosen" enkel bij OnResolve
+  directTargets: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard", "triggeringPlayer", "chosen"],
+  // Kaart-effecten (Stap 9b, 2026-11-22): acties op een KAART in play (niet op een speler), direct
+  // uitgevoerd (besluit C7). Doelwit: self (de bronkaart, mits in play) of chosen (enkel OnResolve).
+  // Waarde is niet van toepassing bij Exhaust/Ready. AddCounter/RemoveCounter (Stap 9b-2): `value` = aantal
+  // tellers en `counterColor` (white/black) is verplicht; zwart plaatsen = schade (addCounterToInstance, auto).
+  // ReturnToHand/Banish (Stap 9b-3, 2026-11-23): de kaart gaat naar de hand resp. de banished-zone van haar
+  // EIGENAAR (ook bij een vijandelijke kaart); OnLeavePlay vuurt daarbij eenmalig. Destiny en Wizard worden
+  // overgeslagen (canMoveCardByEffect, game-mechanics.js); `value` is niet van toepassing.
+  cardActions: ["Exhaust", "Ready", "AddCounter", "RemoveCounter", "ReturnToHand", "Banish"],
+  cardTargets: ["self", "chosen"],
+  // Generieke activated abilities (Stap 7, 2026-11-22): een niet-Attack activated effect gaat
+  // als isAbility-entry op de stack (kosten bij activatie, effect bij Resolve). Eerste versie:
+  // enkel deze acties en enkel doelwitten die geen keuze vragen. "opponentZone" werkt enkel
+  // voor Damage (de Wizard van de tegenstander, schadetype uit het effect).
+  abilityActions: ["Draw", "GainAction", "GainSpite", "Damage", "Inflict"],
+  abilityTargets: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard", "opponentZone"],
+  // Consult (Consult-specificatie.txt, 2026-11-27): een spelerskeuze, dus een isConsult-entry op de stack (geen direct
+  // effect). Wiens zone: enkel speler-targets zonder keuze. Setting consultEffects (+ die van de trigger). Werkt bij
+  // ELKE trigger hierboven (zie de lus hieronder), niet als activated ability.
+  consultTargets: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard"]
 };
+Object.keys(EFFECT_SUPPORT.triggers).forEach(t => { EFFECT_SUPPORT.triggers[t].push("Consult"); });
 
 function isTriggerImplemented(trigger){ return !!EFFECT_SUPPORT.triggers[trigger]; }
 function isActionImplemented(action){
@@ -155,6 +286,31 @@ function isCostImplemented(type){ return EFFECT_SUPPORT.costs.includes(type); }
 // Geeft een uitleg-tekst terug als dit target (in de context van dit effect) niet
 // werkt, anders "". Gebruikt voor het ⚠ in de target-dropdown.
 function effectTargetNote(target, eff){
+  if (eff && eff.action === "Consult" && eff.kind !== "activated"){
+    return EFFECT_SUPPORT.consultTargets.includes(target) ? "" : `Target "${target}" werkt niet voor Consult (enkel controller, ownActiveWizard, opponent, opponentActiveWizard).`;
+  }
+  if (eff && eff.kind === "activated" && !eff.isAttack){
+    if (!EFFECT_SUPPORT.abilityTargets.includes(target)) return `Target "${target}" werkt nog niet bij een activated ability (enkel controller, opponent, ownActiveWizard, opponentActiveWizard${eff.action === "Damage" ? ", opponentZone" : ""}).`;
+    if (target === "opponentZone" && eff.action !== "Damage") return `Target "opponentZone" werkt bij een ability enkel voor Damage.`;
+    return "";
+  }
+  if (eff && EFFECT_SUPPORT.cardActions.includes(eff.action)){
+    if (!EFFECT_SUPPORT.cardTargets.includes(target)) return `Target "${target}" werkt niet voor ${eff.action} (enkel self of chosen).`;
+    if (target === "chosen" && eff.trigger !== "OnResolve") return `Target "chosen" werkt voor ${eff.action} enkel bij OnResolve.`;
+    if (target === "self" && ["OnPlayed", "OnDiscard", "OnLeavePlay", "OnBanish"].includes(eff.trigger)) return `Target "self" werkt bij ${eff.trigger} niet: de kaart ligt dan niet in play.`;
+    return "";
+  }
+  if (eff && EFFECT_SUPPORT.directActions.includes(eff.action)){
+    if (!EFFECT_SUPPORT.directTargets.includes(target)) return `Target "${target}" werkt niet voor ${eff.action}.`;
+    if (target === "chosen" && eff.trigger !== "OnResolve") return `Target "chosen" werkt voor ${eff.action} enkel bij OnResolve.`;
+    if (target === "triggeringPlayer" && eff.trigger !== "OnRest" && eff.trigger !== "OnOpponentRest") return `Target "triggeringPlayer" werkt voor ${eff.action} enkel bij OnRest/OnOpponentRest.`;
+    return "";
+  }
+  if (eff && eff.action === "Inflict"){
+    const list = EFFECT_SUPPORT.inflictTargets[eff.trigger];
+    if (!list) return "";
+    return list.includes(target) ? "" : `Target "${target}" werkt niet voor Inflict bij ${eff.trigger}.`;
+  }
   const anywhere = Object.values(EFFECT_SUPPORT.damageTargets).some(list => list.includes(target));
   if (!anywhere) return `Target "${target}" wordt nog nergens ondersteund.`;
   if (eff && eff.kind === "activated"){
@@ -172,7 +328,19 @@ function effectIssues(eff){
   if (!eff) return issues;
   if (eff.kind === "activated"){
     if (!eff.isAttack){
-      issues.push("Activated abilities werken nog enkel als Attack (vink \"Dit is een Attack\" aan) — anders heeft dit effect geen enkele werking.");
+      // Stap 7: generieke ability (isAbility-stack-entry), zie EFFECT_SUPPORT.abilityActions.
+      if (!eff.action) issues.push("Geen actie gekozen.");
+      else if (!EFFECT_SUPPORT.abilityActions.includes(eff.action)) issues.push(`Actie "${eff.action}" werkt nog niet bij een activated ability (enkel ${EFFECT_SUPPORT.abilityActions.join(", ")}).`);
+      else {
+        const tn = effectTargetNote(eff.target, eff);
+        if (tn) issues.push(tn);
+        if (eff.action === "Damage" && !eff.damageType) issues.push("Geen schadetype gekozen — de ability wordt bij Resolve overgeslagen.");
+        if (eff.action === "Inflict" && !eff.burdenId) issues.push("Geen Burden gekozen — de ability wordt bij Resolve overgeslagen.");
+        if (!(eff.value > 0)) issues.push("Waarde is 0 — er gebeurt niets.");
+      }
+      (eff.costs || []).forEach(c => {
+        if (!isCostImplemented(c.type)) issues.push(`Cost "${c.type}" wordt nog niet betaald — de ability kan niet geactiveerd worden zolang die erbij staat.`);
+      });
     } else {
       (eff.costs || []).forEach(c => {
         if (!isCostImplemented(c.type)) issues.push(`Cost "${c.type}" wordt nog niet betaald — de Attack wordt geweigerd zolang die erbij staat.`);
@@ -189,6 +357,37 @@ function effectIssues(eff){
       if (tn) issues.push(tn);
       if (!eff.damageType) issues.push("Geen schadetype gekozen — het effect wordt overgeslagen.");
       if (!(eff.value > 0)) issues.push("Waarde is 0 — er wordt geen schade gedaan.");
+    }
+  }
+  if (eff.action === "Inflict" && eff.kind !== "activated"){
+    const tn = effectTargetNote(eff.target, eff);
+    if (tn) issues.push(tn);
+    if (!eff.burdenId) issues.push("Geen Burden gekozen — het effect wordt overgeslagen.");
+    if (!(eff.value > 0)) issues.push("Aantal is 0 — er wordt niets geïnflict.");
+  }
+  if (eff.kind !== "activated" && EFFECT_SUPPORT.directActions.includes(eff.action)){
+    const tn = effectTargetNote(eff.target, eff);
+    if (tn) issues.push(tn);
+    if (eff.action === "ModifyShield"){
+      // Negatieve waarde = schild verlagen (geldig); enkel 0 doet niets.
+      if (!DAMAGE_TYPE_LIST.includes(eff.damageType)) issues.push("Geen schildtype gekozen — het effect wordt overgeslagen.");
+      if (!eff.value) issues.push("Waarde is 0 — er gebeurt niets.");
+    } else if (!(eff.value > 0)) issues.push("Waarde is 0 — er gebeurt niets.");
+  }
+  if (eff.kind !== "activated" && eff.action === "Consult"){
+    const tn = effectTargetNote(eff.target, eff);
+    if (tn) issues.push(tn);
+    if (!CONSULT_ZONE_LIST.includes(eff.consultZone)) issues.push("Geen zone gekozen om te bekijken — het effect wordt overgeslagen.");
+    if (eff.consultZone === "deck" && !eff.consultAll && !(eff.value > 0)) issues.push("Aantal te bekijken is 0 — er gebeurt niets (kies 'alle kaarten' of een aantal).");
+    if (!CONSULT_ACTION_LIST.includes(eff.consultAction)) issues.push("Geen bestemming gekozen voor de gekozen kaarten — het effect wordt overgeslagen.");
+    if (eff.consultPickMax < eff.consultPickMin) issues.push("Kies-maximum is kleiner dan het minimum — het maximum wordt gelijkgetrokken met het minimum.");
+  }
+  if (eff.kind !== "activated" && EFFECT_SUPPORT.cardActions.includes(eff.action)){
+    const tn = effectTargetNote(eff.target, eff);
+    if (tn) issues.push(tn);
+    if (eff.action === "AddCounter" || eff.action === "RemoveCounter"){
+      if (!eff.counterColor) issues.push("Geen tellerkleur gekozen — het effect wordt overgeslagen.");
+      if (!(eff.value > 0)) issues.push("Waarde is 0 — er gebeurt niets.");
     }
   }
   if (eff.condition && String(eff.condition).trim()) issues.push("Conditie wordt nog niet geëvalueerd — het effect vuurt altijd, ongeacht de conditie.");
@@ -239,10 +438,17 @@ function normalizeEffect(raw){
     // enkel voor kind:"trigger".
     trigger: (kind === "trigger" && TRIGGER_LIST.includes(raw.trigger)) ? raw.trigger : "",
     action: ACTION_LIST.includes(raw.action) ? raw.action : "",
+    // counterColor: enkel bij action:"AddCounter"/"RemoveCounter" (Stap 9b-2). Anders leeg.
+    counterColor: ((raw.action === "AddCounter" || raw.action === "RemoveCounter") && COUNTER_COLOR_LIST.includes(raw.counterColor)) ? raw.counterColor : "",
     // damageType: enkel zinvol bij action:"Damage" en niet bij een Attack
     // (zone-afhankelijk). Anders leeg.
-    damageType: (raw.action === "Damage" && !(kind === "activated" && raw.isAttack) && DAMAGE_TYPE_LIST.includes(raw.damageType)) ? raw.damageType : "",
+    damageType: (((raw.action === "Damage" && !(kind === "activated" && raw.isAttack)) || raw.action === "ModifyShield") && DAMAGE_TYPE_LIST.includes(raw.damageType)) ? raw.damageType : "",
     target: TARGET_LIST.includes(raw.target) ? raw.target : "self",
+    // burdenId: enkel bij action:"Inflict" — id van de Burden-kaart uit de collectie
+    // (bewust een id, geen naam). Bij Inflict is `value` het AANTAL exemplaren.
+    burdenId: (raw.action === "Inflict" && typeof raw.burdenId === "string") ? raw.burdenId : "",
+    // Consult-velden (enkel bij action:"Consult"; anders ontbreken ze, zodat bestaande effecten ongewijzigd blijven).
+    ...(raw.action === "Consult" ? normalizeConsultFields(raw) : {}),
     value: toNum(raw.value, 0),
     // isAttack: markeert een activated ability specifiek als "Attack"
     // (cfr. Gamerules-specificatie.txt 2c/2e: "activated ⊃ attack" — niet
