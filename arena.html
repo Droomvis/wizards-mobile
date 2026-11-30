@@ -772,6 +772,7 @@
       <div class="mp-row mp-row-actions">
         <button type="button" class="btn primary" id="mp-btn-connect-setup">Verbind</button>
         <button type="button" class="btn danger" id="mp-btn-disconnect-setup" style="display:none;">Verbreek verbinding</button>
+        <button type="button" class="btn btn-subtle" id="mp-btn-reset-setup" style="display:none;" title="Wis de opgeslagen stand van deze room en zet eigen oude sessies (zelfde naam) buiten">Room legen</button>
         <span id="mp-status-setup" class="mp-status">Niet verbonden — verbind om samen te spelen, of gebruik hieronder de solo-test.</span>
       </div>
     </div>
@@ -799,6 +800,7 @@
           <select id="my-deck-select"><option value="">— geen deck geselecteerd —</option></select>
           <label for="my-deck-import" class="deck-import-label">of laad een deck-bestand (.json)</label>
           <input type="file" id="my-deck-import" class="deck-import" accept="application/json,.json">
+          <div id="my-deck-warning" class="deck-import-label" style="display:none; color:#e79aaa;"></div>
         </div>
       </div>
 
@@ -848,6 +850,7 @@
       <div class="spacer"></div>
       <span id="mp-status-board" class="mp-status">Niet verbonden.</span>
       <button type="button" class="btn btn-subtle" id="mp-btn-disconnect-board" style="display:none;">Verbreek</button>
+      <button type="button" class="btn btn-subtle" id="mp-btn-reset-board" style="display:none;" title="Wis de opgeslagen stand van deze room en zet eigen oude sessies (zelfde naam) buiten">Room legen</button>
       <button class="btn" id="btn-arena-flip" title="Wissel welke speler bovenaan/onderaan staat, voor jouw eigen point of view">🔄 Scherm flippen</button>
       <button class="btn" id="btn-zen">⛶ Volledig scherm</button>
       <button class="btn" id="btn-end-arena">Nieuwe wedstrijd / instellingen</button>
@@ -913,7 +916,12 @@
   // wanneer de vorm van de state zo wijzigt dat een oudere client er niets zinnigs meer mee kan
   // (bv. een nieuwe soort stack-entry). loadArena() en mpApplyRemoteState() weigeren een andere versie.
   // Versie 1 = alles vanaf 2026-11-25 (voordien had een arena geen schemaVersion).
-  const ARENA_SCHEMA_VERSION = 2; // 2 (2026-11-27): Consult-entries (isConsult) op de stack + setting consultEffects
+  const ARENA_SCHEMA_VERSION = 4; // 2 (2026-11-27): Consult-entries (isConsult) op de stack + setting consultEffects
+  // 4 (2026-11-29): de matchchat zit niet meer in de uitgezonden stand (eigen "arena-chat"-bericht) en tijdens de setup
+  // gaan seats via "setup-seat" i.p.v. via arena-state; een oudere kopie zou beide verkeerd lezen.
+  // Los daarvan MP_PROTOCOL (verderop): moet overeenkomen met ARENA_PROTOCOL in server.js.
+  // 3 (2026-11-28): server-toegewezen seats (join met clientId/role, antwoord met seat/isHost); zelfde vorm van de state,
+  // maar clients zonder dit gedrag (oudere kopie) worden zo meteen herkend en niet meer met deze room gemengd.
   let collection = [];
   let decks = [];
 
@@ -1094,17 +1102,65 @@
     return { schemaVersion: ARENA_SCHEMA_VERSION, phase: "setup", seats: { p0: null, p1: null }, roomCode: null };
   }
 
+  // ---------- Kaartbekendheid en collectieversie (fase 3, 2026-11-28) ----------
+  // Een deck is een qty-map met kaart-id's; elke client rendert die met zijn EIGEN collectie. Ontbreekt een id
+  // daarin, dan toont het bord "Verwijderde kaart" (en een onbekende Destiny wordt niet naar de hand gesplitst).
+  // Daarom melden we dat vooraf, i.p.v. het stil te laten gebeuren.
+  function unknownCardCount(qty){
+    return Object.entries(qty || {}).reduce((sum, [id, n]) => sum + (((n || 0) > 0 && !findCard(id)) ? n : 0), 0);
+  }
+
+  // Eenvoudige "vingerafdruk" van de collectie van deze client: aantal kaarten + laatste wijzigingstijd.
+  // Gaat mee in de seat zodat spelers kunnen zien dat hun collecties niet gelijk lopen.
+  function collectionSignature(){
+    let maxTs = 0;
+    collection.forEach(c => { if (c.lastUpdated && c.lastUpdated > maxTs) maxTs = c.lastUpdated; });
+    return collection.length + ":" + maxTs;
+  }
+  function collectionSigCount(sig){
+    const n = parseInt(String(sig || "").split(":")[0], 10);
+    return isNaN(n) ? "?" : n;
+  }
+
+  function confirmUnknownCards(pairs){
+    const bad = pairs.filter(p => unknownCardCount(p.qty) > 0);
+    if (!bad.length) return true;
+    return confirm("Let op: sommige kaarten uit de decks zijn onbekend in jouw collectie (" +
+      bad.map(p => `${p.label}: ${unknownCardCount(p.qty)}`).join(", ") +
+      "). Ze verschijnen als \"Verwijderde kaart\" en een onbekende Destiny komt in het deck i.p.v. in de hand. " +
+      "Laad eerst opnieuw van Drive als je collectie verouderd is. Toch starten?");
+  }
+
+  function logUnknownCards(pairs){
+    if (!arena || !Array.isArray(arena.log)) return;
+    pairs.forEach(p => {
+      const n = unknownCardCount(p.qty);
+      if (n) arena.log.push({ time: Date.now(), text: `⚠ ${p.label}: ${n} kaart(en) in het deck zijn onbekend in de collectie van de speler die startte.`, type: "misc" });
+    });
+  }
+
+  function renderMyDeckWarning(){
+    const warnEl = document.getElementById("my-deck-warning");
+    if (!warnEl) return;
+    const n = unknownCardCount(myPendingPick.qty);
+    warnEl.style.display = n ? "block" : "none";
+    warnEl.textContent = n ? `⚠ ${n} kaart(en) uit dit deck staan niet in jouw collectie (verwijderd, of je collectie is verouderd — laad opnieuw van Drive).` : "";
+  }
+
   function currentMySeatPick(){
     const nameInput = document.getElementById("my-name");
     const name = (nameInput && nameInput.value.trim()) || (driveUsernameCache || "Speler 1");
-    return { name, deckLabel: myPendingPick.deckLabel, qty: myPendingPick.qty || {} };
+    return { name, deckLabel: myPendingPick.deckLabel, qty: myPendingPick.qty || {}, collectionSig: collectionSignature() };
   }
 
   // Schrijft de lokale keuze in mijn seat (indien toegewezen) en broadcast.
+  // Sinds fase 4 (2026-11-29) als eigen "setup-seat"-bericht (enkel mijn seat) i.p.v. de hele stand: zo kan een
+  // verouderde kopie van de ander mijn keuze nooit meer overschrijven, en omgekeerd.
   function pushMySeat(){
     if (!arena || arena.phase !== "setup" || !mySeat) return;
     arena.seats[mySeat] = currentMySeatPick();
-    saveArena();
+    saveArenaLocal();
+    if (mpConnected && !soloMode) mpSync.send({ type: "setup-seat", seat: mySeat, data: arena.seats[mySeat] });
     renderArenaSetup();
   }
 
@@ -1125,7 +1181,8 @@
 
   function populateDeckSelect(selectEl, currentQty){
     const prev = selectEl.value;
-    const hasImported = !!(currentQty && !decks.some(d => JSON.stringify(d.qty) === JSON.stringify(currentQty)));
+    // Een lege qty ({}, na "geen deck") telt niet als geïmporteerd bestand (fase 3, 2026-11-28).
+    const hasImported = !!(currentQty && Object.keys(currentQty).length > 0 && !decks.some(d => JSON.stringify(d.qty) === JSON.stringify(currentQty)));
     selectEl.innerHTML = '<option value="">— geen deck geselecteerd —</option>' +
       decks.map(d => `<option value="${d.id}">${escapeHtml(d.name) || "(naamloos deck)"} — ${deckCardCount(d)} kaarten</option>`).join("") +
       (hasImported ? '<option value="__imported__">(geïmporteerd bestand)</option>' : "");
@@ -1164,6 +1221,7 @@
     if (starterRandomNote) starterRandomNote.style.display = soloMode ? "none" : "block";
 
     populateDeckSelect(document.getElementById("my-deck-select"), myPendingPick.qty);
+    renderMyDeckWarning();
     if (soloMode) populateDeckSelect(document.getElementById("p2-deck-select"), soloP2Pick.qty);
 
     // Tegenstander-paneel (enkel relevant buiten solo-modus)
@@ -1180,7 +1238,15 @@
       } else {
         oppBody.className = "opp-info";
         const count = Object.values(oppSeat.qty || {}).reduce((a, b) => a + (b || 0), 0);
-        oppBody.innerHTML = `<b>${escapeHtml(oppSeat.name)}</b> — ${escapeHtml(oppSeat.deckLabel || "deck")} (${count} kaarten)`;
+        let oppExtra = "";
+        const oppUnknown = unknownCardCount(oppSeat.qty);
+        const mySig = collectionSignature();
+        if (oppUnknown){
+          oppExtra = `<br><span style="color:#e79aaa;">⚠ ${oppUnknown} kaart(en) van dit deck ken jij niet — jouw collectie is verouderd of verschilt van die van je tegenstander.</span>`;
+        } else if (oppSeat.collectionSig && oppSeat.collectionSig !== mySig){
+          oppExtra = `<br><span style="color:var(--gold-soft);">ℹ Jullie collecties verschillen (${collectionSigCount(oppSeat.collectionSig)} kaarten bij hem/haar, ${collectionSigCount(mySig)} bij jou, of een andere wijzigingsdatum). Laad opnieuw van Drive als dat niet klopt.</span>`;
+        }
+        oppBody.innerHTML = `<b>${escapeHtml(oppSeat.name)}</b> — ${escapeHtml(oppSeat.deckLabel || "deck")} (${count} kaarten)${oppExtra}`;
       }
     }
 
@@ -1233,6 +1299,18 @@
       hint.textContent = "Wachten op je tegenstander…";
       return;
     }
+    const oppCount = Object.values(oppSeat.qty || {}).reduce((a, b) => a + (b || 0), 0);
+    if (oppCount === 0){
+      btn.disabled = true;
+      hint.textContent = `Wachten tot ${oppSeat.name || "je tegenstander"} een deck kiest…`;
+      return;
+    }
+    // Sinds 2026-11-28 bepaalt de server wie host is (p0); enkel de host start de wedstrijd.
+    if (mySeat && !mpIsHost){
+      btn.disabled = true;
+      hint.textContent = `Wachten tot de host (${oppSeat.name || "je tegenstander"}) de wedstrijd start…`;
+      return;
+    }
     btn.disabled = false;
     hint.textContent = "";
   }
@@ -1248,6 +1326,11 @@
     const starterChoice = getStarterChoice();
 
     if (soloMode){
+      const soloUnknownPairs = [
+        { label: document.getElementById("my-name").value || "Speler 1", qty: myPendingPick.qty },
+        { label: document.getElementById("p2-name").value || "Speler 2", qty: soloP2Pick.qty }
+      ];
+      if (!confirmUnknownCards(soloUnknownPairs)) return;
       const p1 = buildPlayerFromSeat({ name: document.getElementById("my-name").value || "Speler 1", qty: myPendingPick.qty });
       const p2 = buildPlayerFromSeat({ name: document.getElementById("p2-name").value || "Speler 2", qty: soloP2Pick.qty });
       arena = {
@@ -1255,6 +1338,7 @@
         turn: null,
         readyCheck: { starterIdx: starterChoice === "opponent" ? 1 : 0, ready: [false, false] }
       };
+      logUnknownCards(soloUnknownPairs);
       renderArenaTab();
       saveArena();
       return;
@@ -1264,13 +1348,23 @@
     // seat van de tegenstander. Wie ook op "Start" klikt, de resulterende
     // volledige `arena` wordt gewoon uitgezonden — de andere kant neemt 'm
     // klakkeloos over, precies zoals elke andere bordwijziging.
-    const mySeatData = arena && arena.seats ? arena.seats[mySeat] : currentMySeatPick();
+    if (mySeat && !mpIsHost){
+      showArenaNotice("Enkel de host kan starten", "De host (speler 1) start de wedstrijd zodra jullie allebei een deck gekozen hebben.");
+      return;
+    }
+    // Mijn eigen kant komt altijd uit mijn lokale keuze, niet uit een (mogelijk verouderde) kopie in arena.seats.
+    const mySeatData = currentMySeatPick();
     const oppSeatKey = mySeat ? otherSeatKey(mySeat) : "p1";
     const oppSeatData = arena && arena.seats ? arena.seats[oppSeatKey] : null;
     if (!mySeatData || !oppSeatData){
       alert("Nog niet klaar om te starten — controleer of beide spelers een deck gekozen hebben.");
       return;
     }
+    const unknownPairs = [
+      { label: mySeatData.name || "Ik", qty: mySeatData.qty },
+      { label: oppSeatData.name || "Tegenstander", qty: oppSeatData.qty }
+    ];
+    if (!confirmUnknownCards(unknownPairs)) return;
     const seatsInOrder = mySeat === "p1" ? [oppSeatData, mySeatData] : [mySeatData, oppSeatData];
     const players = seatsInOrder.map(buildPlayerFromSeat);
     // Netwerkmodus: de beginspeler wordt willekeurig bepaald (niet meer via
@@ -1289,7 +1383,10 @@
       turn: null,
       readyCheck: { starterIdx: startIdx, ready: [false, false] }
     };
+    logUnknownCards(unknownPairs);
     renderArenaTab();
+    // Nieuwe wedstrijd = lege matchchat, ook op de server en bij de andere speler (chat loopt los van de stand).
+    if (mpConnected) mpSync.send({ type: "arena-chat-clear" });
     saveArena();
   }
 
@@ -1300,7 +1397,7 @@
   document.getElementById("my-name").addEventListener("input", () => { pushMySeat(); updateArenaTotals(); updateStartButtonState(); });
   document.getElementById("my-deck-select").addEventListener("change", (e) => {
     const deck = findDeck(e.target.value);
-    myPendingPick = deck ? { qty: Object.assign({}, deck.qty), deckLabel: deck.name } : { qty: {}, deckLabel: "" };
+    myPendingPick = deck ? { qty: Object.assign({}, deck.qty), deckLabel: deck.name, deckId: deck.id } : { qty: {}, deckLabel: "" };
     pushMySeat(); updateArenaTotals(); updateStartButtonState();
   });
   document.getElementById("my-deck-import").addEventListener("change", (e) => {
@@ -3561,14 +3658,28 @@
     return d.getHours().toString().padStart(2, "0") + ":" + d.getMinutes().toString().padStart(2, "0");
   }
 
+  // Matchchat (fase 4, 2026-11-29): een bericht gaat als eigen "arena-chat"-bericht naar de server en zit niet
+  // meer in de uitgezonden stand, dus twee spelers die tegelijk typen verliezen niets meer. Enkel het chatpaneel
+  // wordt hertekend (geen volledige bord-render, die ook een lopende sleepactie zou storen).
+  function refreshArenaChatPanel(){
+    const el = document.getElementById("arena-chat-body");
+    if (el) renderArenaChatPanel(el);
+  }
+
+  function trimArenaChat(){
+    if (arena && Array.isArray(arena.chat) && arena.chat.length > 300) arena.chat.splice(0, arena.chat.length - 300);
+  }
+
   function sendArenaChatMessage(text){
     if (!arena) return;
     if (!Array.isArray(arena.chat)) arena.chat = [];
     const sender = (typeof driveUsernameCache === "string" && driveUsernameCache) ? driveUsernameCache : "Speler";
-    arena.chat.push({ text: text.trim(), sender, time: Date.now() });
-    if (arena.chat.length > 300) arena.chat.splice(0, arena.chat.length - 300);
-    saveArena();
-    renderArenaBoard();
+    const entry = { text: text.trim().slice(0, 500), sender, time: Date.now() };
+    arena.chat.push(entry);
+    trimArenaChat();
+    saveArenaLocal();
+    if (mpConnected && !soloMode) mpSync.send({ type: "arena-chat", entry: { text: entry.text, sender: entry.sender } });
+    refreshArenaChatPanel();
   }
 
   function renderArenaLogPanel(el){
@@ -3601,8 +3712,12 @@
     const prevRoomCode = (arena && arena.roomCode) || null;
     arena = freshSetupArena();
     arena.roomCode = prevRoomCode;
-    saveArena();
+    saveArenaLocal();
+    // De andere speler moet ook terug naar de setup: dat meldt een uitgezonden setup-stand (met lege seats). Daarna
+    // stuurt elke kant zijn eigen seat opnieuw (setup-seat), zodat ze elkaar weer zien.
+    mpSendArenaState();
     renderArenaTab();
+    pushMySeat();
   });
 
   // ---------- Lokaal bewaren + laden (autosave, per browser) ----------
@@ -3621,9 +3736,16 @@
     if (arena) renderArenaTab();
   }
 
-  function saveArena(){
+  // Enkel lokaal bewaren (autosave), zonder iets naar de tegenstander te sturen.
+  function saveArenaLocal(){
     try { localStorage.setItem(ARENA_STORAGE_KEY, JSON.stringify(arena)); } catch (e) { /* ignore */ }
-    mpBroadcastState();
+  }
+
+  // Bewaren + doorsturen. Tijdens de setup wordt er niets uitgezonden: daar loopt alles via "setup-seat"
+  // (pushMySeat) en, bij terug naar de setup, via mpSendArenaState() in de btn-end-arena-handler.
+  function saveArena(){
+    saveArenaLocal();
+    if (arena && arena.phase === "board") mpBroadcastState();
   }
 
   function loadArena(){
@@ -3636,7 +3758,7 @@
     // instellingen komen er via ensureArenaSettings op UIT te staan). Een autosave met een HOGERE versie
     // is van nieuwere code en kan hier niet veilig gelezen worden: begin dan met een schone setup.
     if (arena.schemaVersion && arena.schemaVersion > ARENA_SCHEMA_VERSION){ arena = freshSetupArena(); return; }
-    if (!arena.schemaVersion) arena.schemaVersion = ARENA_SCHEMA_VERSION;
+    if (!arena.schemaVersion || arena.schemaVersion < ARENA_SCHEMA_VERSION) arena.schemaVersion = ARENA_SCHEMA_VERSION;
     if (arena.phase === "board" && arena.players){
       arena.players.forEach(p => {
         if (!p.inPlayBody) p.inPlayBody = [];
@@ -3710,9 +3832,12 @@
   const MP_SETTINGS_KEY = "wizards_arena_mp_settings_v1";
   let mpConnected = false;
   let mpSuppressBroadcast = false;
-  let mpAwaitingInitialState = false;
-  let mpInitialStateTimer = null;
   let mpRoom = null;
+  // Moet overeenkomen met ARENA_PROTOCOL in server.js (zie "joined"). Een server met een ander (of geen) protocol
+  // kent de nieuwe berichten (setup-seat, arena-chat) niet: dan melden we dat meteen i.p.v. half te werken.
+  const MP_PROTOCOL = 2;
+  let mpIsHost = false;          // door de server toegekend (p0 = host); enkel de host start de wedstrijd
+  let mpVersionMismatch = false; // een tegenstander met een andere arena-versie: status niet overschrijven
 
   const MP_DEFAULT_SERVER_URL = "wss://wizards-arena.onrender.com";
   const MP_DEFAULT_ROOM = "ROOM";
@@ -3746,6 +3871,10 @@
     if (connectBtn) connectBtn.style.display = showConnect ? "inline-block" : "none";
     if (disconnectSetupBtn) disconnectSetupBtn.style.display = showConnect ? "none" : "inline-block";
     if (disconnectBoardBtn) disconnectBoardBtn.style.display = showConnect ? "none" : "inline-block";
+    const resetSetupBtn = document.getElementById("mp-btn-reset-setup");
+    const resetBoardBtn = document.getElementById("mp-btn-reset-board");
+    if (resetSetupBtn) resetSetupBtn.style.display = showConnect ? "none" : "inline-block";
+    if (resetBoardBtn) resetBoardBtn.style.display = showConnect ? "none" : "inline-block";
   }
 
   function mpRandomRoomCode(){
@@ -3755,24 +3884,121 @@
     return code;
   }
 
-  // Claimt mijn seat zodra duidelijk is of ik de eerste of tweede
-  // aanwezige ben in deze room (zie uitleg bij "mySeat" hierboven).
-  //
-  // Deze functie wordt uitsluitend aangeroepen vanuit de time-out in de
-  // "onOpen"-callback hieronder (mpAwaitingInitialState), dus enkel wanneer
-  // de server na een "join" NIETS heeft teruggestuurd. Dat betekent
-  // onomstotelijk dat de room op de server leeg is — er is dus geen enkele
-  // reden om de lokaal gecachete `arena` (de autosave van een vorige,
-  // ANDERE room/match op dit toestel) nog te raadplegen: die kan perfect
-  // nog twee ingevulde seats bevatten van de vorige partij, wat vroeger
-  // foutief werd gelezen als "deze room heeft al twee spelers". We beginnen
-  // hier dus altijd met een schone lei en claimen p0.
-  function mpClaimSeatAndInit(room){
-    if (soloMode) return;
+  // ---------- Seat-afhandeling (sinds 2026-11-28, cfr. Sync-plan.txt fase 2) ----------
+  // De SERVER wijst de seat toe (p0 = host, p1 = gast). Daarvoor stuurt de client bij "join" een clientId mee
+  // die per tabblad bewaard blijft (sessionStorage): een herlaad of netwerk-hik geeft dezelfde seat terug, en
+  // een nieuw tabblad met dezelfde naam mag een losgekoppelde seat overnemen. De oude werkwijze (seat claimen
+  // via de state na een 700 ms-timer) is weg: die gaf bij twee gelijktijdige joins twee keer p0.
+  // Antwoord van de server op "join": { seat, isHost, hasState, otherSeatTaken, roomEmpty, resumed }.
+  const MP_CLIENT_ID_KEY = "wizards_arena_client_id_v1";
+  let mpClientIdCache = null;
+  function getMpClientId(){
+    if (mpClientIdCache) return mpClientIdCache;
+    let id = null;
+    try { id = sessionStorage.getItem(MP_CLIENT_ID_KEY); } catch (e) { id = null; }
+    if (!id){
+      id = "c_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      try { sessionStorage.setItem(MP_CLIENT_ID_KEY, id); } catch (e) { /* ignore */ }
+    }
+    mpClientIdCache = id;
+    return id;
+  }
+
+  function mpRoleSuffix(){
+    return mySeat ? (mpIsHost ? " (jij: host)" : " (jij: gast)") : "";
+  }
+
+  // Verse setup voor deze room; mijn eigen seat (door de server toegekend) wordt meteen ingevuld en uitgezonden.
+  function mpInitFreshSetup(room){
     arena = freshSetupArena();
     arena.roomCode = room;
-    mySeat = "p0";
+    renderArenaTab();
     pushMySeat();
+  }
+
+  function mpHandleJoined(msg){
+    if (soloMode) return;
+    if (msg.protocol !== MP_PROTOCOL){
+      const theirs = (msg.protocol === undefined) ? "geen (oudere server)" : String(msg.protocol);
+      mpDisconnect();
+      const text = `De relay-server gebruikt een ander arena-protocol (${theirs}, jij: ${MP_PROTOCOL}). Werk de server bij (server.js opnieuw uitrollen op Render) of gebruik dezelfde versie van de arena als je tegenstander.`;
+      mpSetStatus(text, "err");
+      showArenaNotice("Ander protocol", text);
+      return;
+    }
+    const room = mpRoom;
+    mySeat = (msg.seat === "p0" || msg.seat === "p1") ? msg.seat : null;
+    mpIsHost = !!msg.isHost;
+    if (!mySeat) return;
+    mpSetStatus(`Verbonden — room "${room}"${mpRoleSuffix()}${msg.resumed ? " — plek hersteld" : ""}.`, "ok");
+    if (msg.hasState){
+      // De server stuurt de laatste stand meteen na dit bericht (arena-state) en die is leidend:
+      // een eigen autosave wordt dan nooit aangeboden (dat overschreef vroeger de ander).
+      return;
+    }
+    // De room heeft geen stand (leeg, of de relay-server werd herstart). Enkel de host mag een lopende match
+    // van DEZELFDE room uit zijn autosave terugzetten; anders beginnen we met een verse setup.
+    if (arena && arena.phase === "board" && arena.roomCode === room && mpIsHost){
+      mpSendArenaState();
+      renderArenaTab();
+      return;
+    }
+    mpInitFreshSetup(room);
+  }
+
+  // Binnenkomend setup-seat-bericht van de tegenstander (enkel hun eigen seat); alleen relevant tijdens de setup.
+  function mpApplySetupSeat(seatKey, data){
+    if (!arena || arena.phase !== "setup" || soloMode) return;
+    if ((seatKey !== "p0" && seatKey !== "p1") || seatKey === mySeat || !data || typeof data !== "object") return;
+    if (!arena.seats) arena.seats = { p0: null, p1: null };
+    arena.seats[seatKey] = data;
+    saveArenaLocal();
+    renderArenaSetup();
+  }
+
+  function mpHandleArenaChat(entry){
+    if (!arena || !entry || typeof entry.text !== "string") return;
+    if (!Array.isArray(arena.chat)) arena.chat = [];
+    arena.chat.push({ text: entry.text, sender: entry.sender || "Speler", time: entry.time || Date.now() });
+    trimArenaChat();
+    saveArenaLocal();
+    refreshArenaChatPanel();
+  }
+
+  function mpHandleArenaChatHistory(entries){
+    // De server is leidend voor de chat; een lege geschiedenis laat een eigen (autosave-)chat met rust.
+    if (!arena || !Array.isArray(entries) || !entries.length) return;
+    arena.chat = entries.map(e => ({ text: String(e.text || ""), sender: e.sender || "Speler", time: e.time || Date.now() }));
+    trimArenaChat();
+    saveArenaLocal();
+    refreshArenaChatPanel();
+  }
+
+  function mpHandleArenaChatClear(){
+    if (!arena) return;
+    arena.chat = [];
+    saveArenaLocal();
+    refreshArenaChatPanel();
+  }
+
+  function mpHandleRoomFull(){
+    const room = mpRoom || "";
+    mpDisconnect();
+    const text = `Room "${room}" is vol (twee spelers). Kies een andere roomcode, of wacht tot een plek vrijkomt.`;
+    mpSetStatus(text, "err");
+    showArenaNotice("Room vol", text);
+  }
+
+  function mpHandleKicked(){
+    mpDisconnect();
+    const text = "Deze sessie is uit de room gezet, omdat dezelfde speler elders \"Room legen\" koos.";
+    mpSetStatus(text, "err");
+    showArenaNotice("Uit de room gezet", text);
+  }
+
+  function mpHandleRoomReset(){
+    if (soloMode || !mySeat) return;
+    mpInitFreshSetup(mpRoom);
   }
 
   const mpSync = createWsSync({
@@ -3787,7 +4013,7 @@
       // een naamloze, verwarrende extra "Speler"-deelnemer op in de Council-
       // vergadertafel (presence-info) — die kijkt over ALLE sockets/rooms
       // heen, ook deze losse arena-verbinding.
-      send({ type: "join", room: room, name: driveUsernameCache || "Speler" });
+      send({ type: "join", room: room, name: driveUsernameCache || "Speler", clientId: getMpClientId(), role: "arena" });
 
       // Hoort de lokaal gecachete `arena` (autosave, mogelijk van een
       // eerdere/andere room of sessie) niet bij DEZE room, dan is hij hier
@@ -3804,39 +4030,38 @@
         arena = freshSetupArena();
       }
 
-      if (arena && arena.phase === "board"){
-        // Een match loopt al vóór DEZE room (bv. herverbinden na een korte
-        // hik): meteen onze huidige stand aanbieden, net als voorheen.
-        send({ type: "arena-state", arena: arena });
-      } else if (!soloMode) {
-        // Nog geen bekende stand: wacht kort op wat de server ons stuurt
-        // (de laatst bekende stand van de room, indien aanwezig). Komt er
-        // niets, dan zijn we de eerste hier en claimen we p0.
-        mpAwaitingInitialState = true;
-        if (mpInitialStateTimer) clearTimeout(mpInitialStateTimer);
-        mpInitialStateTimer = setTimeout(() => {
-          if (mpAwaitingInitialState){
-            mpAwaitingInitialState = false;
-            mpClaimSeatAndInit(room);
-            renderArenaSetup();
-          }
-        }, 700);
-      }
+      // Wat er daarna gebeurt (seat, stand overnemen of verse setup) hangt af van het "joined"-antwoord van
+      // de server, zie mpHandleJoined — geen timers of gokwerk meer aan de clientkant.
     },
     onMessage(msg){
       const room = mpRoom;
-      if (msg.type === "arena-state"){
-        if (mpAwaitingInitialState){
-          mpAwaitingInitialState = false;
-          if (mpInitialStateTimer){ clearTimeout(mpInitialStateTimer); mpInitialStateTimer = null; }
-        }
+      if (msg.type === "joined"){
+        mpHandleJoined(msg);
+      } else if (msg.type === "room-full"){
+        mpHandleRoomFull();
+      } else if (msg.type === "room-kicked"){
+        mpHandleKicked();
+      } else if (msg.type === "room-reset"){
+        mpHandleRoomReset();
+      } else if (msg.type === "setup-seat"){
+        mpApplySetupSeat(msg.seat, msg.data);
+      } else if (msg.type === "setup-seats"){
+        if (msg.seats && typeof msg.seats === "object") (["p0", "p1"]).forEach(k => { if (msg.seats[k]) mpApplySetupSeat(k, msg.seats[k]); });
+      } else if (msg.type === "arena-chat"){
+        mpHandleArenaChat(msg.entry);
+      } else if (msg.type === "arena-chat-history"){
+        mpHandleArenaChatHistory(msg.entries);
+      } else if (msg.type === "arena-chat-clear"){
+        mpHandleArenaChatClear();
+      } else if (msg.type === "arena-state"){
         mpApplyRemoteState(msg.arena);
       } else if (msg.type === "peer-count"){
+        if (mpVersionMismatch) return; // de versie-melding niet meteen overschrijven
         const count = msg.count || 1;
         mpSetStatus(
           count > 1
-            ? `Verbonden — room "${room}" — tegenstander aanwezig.`
-            : `Verbonden — room "${room}" — wachten op tegenstander…`,
+            ? `Verbonden — room "${room}" — tegenstander aanwezig${mpRoleSuffix()}.`
+            : `Verbonden — room "${room}" — wachten op tegenstander…${mpRoleSuffix()}`,
           "ok"
         );
       }
@@ -3862,19 +4087,29 @@
   }
 
   function mpDisconnect(){
+    // Bewust weggaan: de server geeft mijn seat meteen vrij (release) i.p.v. ze te reserveren.
+    mpSync.send({ type: "leave", release: true });
     mpSync.disconnect();
-    if (mpInitialStateTimer){ clearTimeout(mpInitialStateTimer); mpInitialStateTimer = null; }
-    mpAwaitingInitialState = false;
     mpConnected = false;
     mySeat = null;
+    mpIsHost = false;
+    mpVersionMismatch = false;
     mpSetStatus("Niet verbonden.", "");
     mpUpdateButtons();
     if (arena && arena.phase === "setup") renderArenaSetup();
   }
 
+  // Stuurt de stand uit zonder de matchchat (die loopt apart, zie "arena-chat"). De ontvanger houdt zijn eigen chat.
+  function mpSendArenaState(){
+    if (!arena || !mpConnected) return;
+    const copy = Object.assign({}, arena);
+    delete copy.chat;
+    mpSync.send({ type: "arena-state", arena: copy });
+  }
+
   function mpBroadcastState(){
     if (mpSuppressBroadcast) return;
-    mpSync.send({ type: "arena-state", arena: arena });
+    mpSendArenaState();
   }
 
   // Een binnenkomende stand met een andere (of ontbrekende) schemaVersion komt van een oudere/nieuwere
@@ -3884,6 +4119,7 @@
   function mpRejectRemoteState(remoteArena){
     const theirs = (remoteArena && remoteArena.schemaVersion) ? String(remoteArena.schemaVersion) : "onbekend (oudere versie)";
     const msg = `Tegenstander (of de room) gebruikt een andere arena-versie (${theirs}, jij: ${ARENA_SCHEMA_VERSION}). Ververs de pagina, of kies een nieuwe roomcode.`;
+    mpVersionMismatch = true;
     mpSetStatus(msg, "err");
     if (mpVersionWarnedFor !== theirs){
       mpVersionWarnedFor = theirs;
@@ -3893,21 +4129,28 @@
 
   function mpApplyRemoteState(remoteArena){
     if (!remoteArena || remoteArena.schemaVersion !== ARENA_SCHEMA_VERSION){ mpRejectRemoteState(remoteArena); return; }
+    mpVersionMismatch = false;
     mpSuppressBroadcast = true;
-    const wasSetupWaitingForSeat = !arena || arena.phase !== "board";
-    arena = remoteArena;
-    if (arena && arena.phase === "board") ensureArenaSettings();
-    if (arena && arena.phase === "setup" && arena.seats && wasSetupWaitingForSeat && !soloMode){
-      // Als ik nog geen seat had (bv. ik was de tweede binnenkomer en dit is
-      // de eerste stand die ik ontvang), claim ik hier alsnog mijn plekje —
-      // en meld dat meteen terug zodat de eerste speler mijn keuze ook ziet.
-      if (!mySeat){
-        if (!arena.seats.p0) mySeat = "p0";
-        else if (!arena.seats.p1) mySeat = "p1";
-        if (mySeat) arena.seats[mySeat] = currentMySeatPick();
-      }
+    // De matchchat zit niet in de uitgezonden stand: mijn eigen chat blijft staan.
+    const localChat = (arena && Array.isArray(arena.chat)) ? arena.chat : [];
+    if (remoteArena.phase === "setup"){
+      // Een setup-stand betekent "terug naar de setup" (Nieuwe wedstrijd / instellingen, of de laatst bewaarde stand van de
+      // room). De seats in zo'n stand zijn niet leidend: elke speler stuurt zijn eigen seat via "setup-seat", dus ik begin
+      // met lege seats en zend de mijne opnieuw uit; de seat van de ander komt als eigen bericht terug.
+      arena = freshSetupArena();
+      arena.roomCode = mpRoom || remoteArena.roomCode || null;
+      arena.chat = localChat;
+      saveArenaLocal();
+      mpSuppressBroadcast = false;
+      renderArenaTab();
+      pushMySeat();
+      return;
     }
-    saveArena();
+    arena = remoteArena;
+    arena.chat = localChat;
+    if (mpRoom && mpConnected) arena.roomCode = mpRoom;
+    if (arena.phase === "board") ensureArenaSettings();
+    saveArenaLocal();
     renderArenaTab();
     mpSuppressBroadcast = false;
   }
@@ -3922,6 +4165,18 @@
     document.getElementById("mp-btn-connect-setup").addEventListener("click", mpConnect);
     document.getElementById("mp-btn-disconnect-setup").addEventListener("click", mpDisconnect);
     document.getElementById("mp-btn-disconnect-board").addEventListener("click", mpDisconnect);
+
+    const resetRoomHandler = () => {
+      if (!mpConnected) return;
+      if (!confirm("Room legen? De opgeslagen stand en chat van deze room worden gewist en andere sessies met jouw naam worden uit de room gezet. De andere (verbonden) speler blijft, maar jullie gaan allebei terug naar de setup.")) return;
+      mpSync.send({ type: "reset-room" });
+    };
+    document.getElementById("mp-btn-reset-setup").addEventListener("click", resetRoomHandler);
+    document.getElementById("mp-btn-reset-board").addEventListener("click", resetRoomHandler);
+
+    // Pagina gesloten of herladen: socket netjes sluiten (de server houdt mijn seat dan nog even gereserveerd,
+    // zodat een herlaad dezelfde seat terugkrijgt), i.p.v. een half-dode verbinding achter te laten.
+    window.addEventListener("pagehide", () => { try { mpSync.disconnect(); } catch (e) { /* ignore */ } });
     document.getElementById("mp-btn-random-room").addEventListener("click", () => {
       roomInput.value = mpRandomRoomCode();
     });
@@ -3950,6 +4205,42 @@
     if (bar) bar.style.display = "none";
   }
 
+  // ---------- Decks en collectie vers houden (fase 3, 2026-11-28) ----------
+  // Decks leven in localStorage en worden in collectie.html (een andere iframe) beheerd; voorheen las de arena ze
+  // enkel bij het inloggen. Nu herlezen we ze bij elk "storage"-event, bij focus, en wanneer de iframe weer
+  // zichtbaar wordt (resize bij een tabwissel in de shell). Is het gekozen deck ondertussen gewijzigd, dan
+  // wordt mijn seat meteen bijgewerkt en opnieuw uitgezonden. Enkel tijdens de setup: een lopend bord is al gebouwd.
+  let lastDecksRaw = null;
+  function refreshDecksFromStorage(force){
+    let raw = null;
+    try { raw = localStorage.getItem(DECKS_STORAGE_KEY); } catch (e) { raw = null; }
+    if (!force && raw === lastDecksRaw) return;
+    lastDecksRaw = raw;
+    loadDecks();
+    if (arena && arena.phase === "setup" && myPendingPick.deckId){
+      const d = findDeck(myPendingPick.deckId);
+      if (d && (JSON.stringify(d.qty) !== JSON.stringify(myPendingPick.qty) || d.name !== myPendingPick.deckLabel)){
+        myPendingPick = { qty: Object.assign({}, d.qty), deckLabel: d.name, deckId: d.id };
+        pushMySeat(); // rendert de setup zelf opnieuw
+        return;
+      }
+    }
+    if (arena && arena.phase === "setup") renderArenaSetup();
+  }
+  window.addEventListener("storage", (e) => { if (e.key === null || e.key === DECKS_STORAGE_KEY) refreshDecksFromStorage(); });
+  window.addEventListener("focus", () => refreshDecksFromStorage());
+  window.addEventListener("resize", () => refreshDecksFromStorage());
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshDecksFromStorage(); });
+
+  // Live collectie-sync vanuit de Kaartbuilder (de shell stuurt dit door, net als naar Collectie en Draft).
+  window.addEventListener("message", (e) => {
+    if (!e.data || e.data.type !== "wizards:collection-sync" || !Array.isArray(e.data.collection)) return;
+    collection = e.data.collection.map(normalizeCard);
+    if (!arena) return;
+    if (arena.phase === "setup"){ renderArenaSetup(); pushMySeat(); }
+    else if (arena.phase === "board"){ renderArenaBoard(); }
+  });
+
   DriveAuth.initLoginOverlay({
     appTitle: "Wizards — Test-arena",
     onSuccess: function(data, session){
@@ -3959,7 +4250,7 @@
       driveUsernameCache = session.username || "";
 
       collection = Array.isArray(data.collection) ? data.collection.map(normalizeCard) : [];
-      loadDecks();
+      refreshDecksFromStorage(true);
       loadArena();
 
       const myNameInput = document.getElementById("my-name");

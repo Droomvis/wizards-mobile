@@ -13,7 +13,8 @@
    gecachete bestanden, anders blijft een oude versie hangen bij offline gebruik.
    ========================================================================= */
 
-const CACHE_NAME = "wizards-mobile-shell-v3"; // v3 (2026-11-24): effecten-editor met schildtype/tellerkleur/Burden en ⚠; card-data.js (EFFECT_SUPPORT) gewijzigd
+const CACHE_NAME = "wizards-mobile-shell-v4"; // v4 (2026-11-30): network-first, zodat oude gecachete shared/*.js de andere pagina's (arena) niet meer kapotmaken
+// (v3-oud:) // v3 (2026-11-24): effecten-editor met schildtype/tellerkleur/Burden en ⚠; card-data.js (EFFECT_SUPPORT) gewijzigd
 const SHELL_FILES = [
   "./Wizards_Mobile.html",
   "./manifest.webmanifest",
@@ -54,14 +55,16 @@ self.addEventListener("fetch", (event) => {
   const isShellFile = SHELL_FILES.some((f) => req.url.endsWith(f.replace("./", "")));
   if (!isShellFile) return;
 
+  // Network-first: altijd de verse versie als er netwerk is (de cache is enkel
+  // een offline-vangnet). Cache-first liet oude shared/*.js hangen, ook voor
+  // pagina's die dezelfde bestanden uit dezelfde origin gebruiken (arena, index).
   event.respondWith(
-    caches.match(req).then((cached) => {
-      if (cached) return cached;
-      return fetch(req).then((res) => {
+    fetch(req).then((res) => {
+      if (res && res.ok){
         const clone = res.clone();
         caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
-        return res;
-      });
+      }
+      return res;
     }).catch(() => caches.match(req))
   );
 });
