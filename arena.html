@@ -772,6 +772,7 @@
       <div class="mp-row mp-row-actions">
         <button type="button" class="btn primary" id="mp-btn-connect-setup">Verbind</button>
         <button type="button" class="btn danger" id="mp-btn-disconnect-setup" style="display:none;">Verbreek verbinding</button>
+        <button type="button" class="btn btn-subtle" id="mp-btn-takehost-setup" style="display:none;" title="De host is weg: neem zijn rol over (jouw stand wordt dan de leidende)">Word host</button>
         <button type="button" class="btn btn-subtle" id="mp-btn-reset-setup" style="display:none;" title="Wis de opgeslagen stand van deze room en zet eigen oude sessies (zelfde naam) buiten">Room legen</button>
         <span id="mp-status-setup" class="mp-status">Niet verbonden — verbind om samen te spelen, of gebruik hieronder de solo-test.</span>
       </div>
@@ -850,6 +851,7 @@
       <div class="spacer"></div>
       <span id="mp-status-board" class="mp-status">Niet verbonden.</span>
       <button type="button" class="btn btn-subtle" id="mp-btn-disconnect-board" style="display:none;">Verbreek</button>
+      <button type="button" class="btn btn-subtle" id="mp-btn-takehost-board" style="display:none;" title="De host is weg: neem zijn rol over (jouw stand wordt dan de leidende)">Word host</button>
       <button type="button" class="btn btn-subtle" id="mp-btn-reset-board" style="display:none;" title="Wis de opgeslagen stand van deze room en zet eigen oude sessies (zelfde naam) buiten">Room legen</button>
       <button class="btn" id="btn-arena-flip" title="Wissel welke speler bovenaan/onderaan staat, voor jouw eigen point of view">🔄 Scherm flippen</button>
       <button class="btn" id="btn-zen">⛶ Volledig scherm</button>
@@ -916,7 +918,9 @@
   // wanneer de vorm van de state zo wijzigt dat een oudere client er niets zinnigs meer mee kan
   // (bv. een nieuwe soort stack-entry). loadArena() en mpApplyRemoteState() weigeren een andere versie.
   // Versie 1 = alles vanaf 2026-11-25 (voordien had een arena geen schemaVersion).
-  const ARENA_SCHEMA_VERSION = 4; // 2 (2026-11-27): Consult-entries (isConsult) op de stack + setting consultEffects
+  const ARENA_SCHEMA_VERSION = 5; // 2 (2026-11-27): Consult-entries (isConsult) op de stack + setting consultEffects
+  // 5 (2026-11-30): fase 5 — board-state heeft `revision` (verhoogd door saveArena) en `guestEpoch` (host-teller voor afgewezen
+  // voorstellen van de gast); protocol 3: enkel de host schrijft arena-state, de gast stuurt voorstellen/commando's.
   // 4 (2026-11-29): de matchchat zit niet meer in de uitgezonden stand (eigen "arena-chat"-bericht) en tijdens de setup
   // gaan seats via "setup-seat" i.p.v. via arena-state; een oudere kopie zou beide verkeerd lezen.
   // Los daarvan MP_PROTOCOL (verderop): moet overeenkomen met ARENA_PROTOCOL in server.js.
@@ -1092,6 +1096,12 @@
   // mogelijk").
   let mySeat = null;
   let soloMode = false;
+  // Fase 5b (2026-12-01): terwijl de HOST een commando van de gast uitvoert is mpActingAs = 1 (clientOwnedPlayerIdx()
+  // geeft dan de seat van de gast), worden meldingen opgevangen (mpCapturedNotices, ze gaan als antwoord naar de gast)
+  // en wordt het hertekenen van het bord uitgesteld tot het commando klaar is (mpRenderPending).
+  let mpActingAs = null;
+  let mpCapturedNotices = null;
+  let mpRenderPending = false;
   let myPendingPick = { name: "", qty: null, deckLabel: "" };
 
   function freshSetupArena(){
@@ -1340,7 +1350,7 @@
       const p1 = buildPlayerFromSeat({ name: document.getElementById("my-name").value || "Speler 1", qty: myPendingPick.qty });
       const p2 = buildPlayerFromSeat({ name: document.getElementById("p2-name").value || "Speler 2", qty: soloP2Pick.qty });
       arena = {
-        schemaVersion: ARENA_SCHEMA_VERSION, phase: "board", players: [p1, p2], stack: [], log: [], chat: [], settings: freshArenaSettings(),
+        schemaVersion: ARENA_SCHEMA_VERSION, phase: "board", revision: 1, guestEpoch: 0, players: [p1, p2], stack: [], log: [], chat: [], settings: freshArenaSettings(),
         turn: null,
         readyCheck: { starterIdx: starterChoice === "opponent" ? 1 : 0, ready: [false, false] }
       };
@@ -1385,7 +1395,7 @@
     // room deze lopende match nog steeds herkent als "bij mij horend".
     const roomCodeForMatch = (arena && arena.roomCode) || null;
     arena = {
-      schemaVersion: ARENA_SCHEMA_VERSION, phase: "board", players, stack: [], log: [], chat: [], settings: freshArenaSettings(), roomCode: roomCodeForMatch,
+      schemaVersion: ARENA_SCHEMA_VERSION, phase: "board", revision: 1, guestEpoch: 0, players, stack: [], log: [], chat: [], settings: freshArenaSettings(), roomCode: roomCodeForMatch,
       turn: null,
       readyCheck: { starterIdx: startIdx, ready: [false, false] }
     };
@@ -1469,10 +1479,10 @@
     findInstance,
     removeInstance,
     logAction,
-    performCardMove,
-    addCounterToInstance,
-    removeCounterFromInstance,
-    setTapped,
+    performCardMove: enginePerformCardMove,
+    addCounterToInstance: engineAddCounterToInstance,
+    removeCounterFromInstance: engineRemoveCounterFromInstance,
+    setTapped: engineSetTapped,
     otherPlayerIdx,
     drawCards,
     pushBurdenToStack,
@@ -1498,6 +1508,13 @@
     DAMAGE_TYPE_ICONS,
     DAMAGE_TYPE_ZONE_TEXT
   } = engine;
+
+  // UI-laag boven vier engine-functies (fase 5b): als gast sturen ze een commando naar de host i.p.v. lokaal te muteren;
+  // anders (host, solo, offline) gaan ze rechtstreeks naar de engine. De engine zelf roept de engine-versies aan.
+  function performCardMove(...a){ if (mpDispatchCommand("performCardMove", a)) return; return enginePerformCardMove(...a); }
+  function addCounterToInstance(...a){ if (mpDispatchCommand("addCounterToInstance", a)) return; return engineAddCounterToInstance(...a); }
+  function removeCounterFromInstance(...a){ if (mpDispatchCommand("removeCounterFromInstance", a)) return; return engineRemoveCounterFromInstance(...a); }
+  function setTapped(...a){ if (mpDispatchCommand("setTapped", a)) return; return engineSetTapped(...a); }
 
   function findDropZoneAt(x, y){
     const el = document.elementFromPoint(x, y);
@@ -1645,8 +1662,7 @@
                 targetInfo = { playerIdx: tPlayerIdx, cardId: tCi ? tCi.cardId : null, instanceId: tCi ? tCi.instanceId : null, zone: tZone };
               }
             }
-            const removedCi = removeInstance(playerIdx, zone, ci.instanceId);
-            if (removedCi) castCardToStack(playerIdx, removedCi, destPlayerIdxForZone, destZone === "stack" ? null : destZone, targetInfo);
+            castFromZone(playerIdx, zone, ci.instanceId, destPlayerIdxForZone, destZone === "stack" ? null : destZone, targetInfo);
           } else if (destZone === "stack"){
             performCardMove(playerIdx, zone, ci.instanceId, null, "stack");
           } else {
@@ -1837,6 +1853,7 @@
   }
 
   function drawCard(playerIdx){
+    if (mpDispatchCommand("drawCard", [playerIdx])) return;
     const p = arena.players[playerIdx];
     if (p.deck.length === 0) return;
     const ci = p.deck.shift();
@@ -1863,10 +1880,27 @@
       const rect = chips[i].getBoundingClientRect();
       if (clientX < rect.left + rect.width / 2){ insertAt = i; break; }
     }
+    moveHandCard(playerIdx, instanceId, insertAt);
+  }
+
+  // De eigenlijke herschikking (als gast: commando naar de host); insertAt telt zonder de verplaatste kaart zelf.
+  function moveHandCard(playerIdx, instanceId, insertAt){
+    if (mpDispatchCommand("moveHandCard", [playerIdx, instanceId, insertAt])) return;
+    const p = arena.players[playerIdx];
+    const fromIdx = p.hand.findIndex(ci => ci.instanceId === instanceId);
+    if (fromIdx === -1) return;
     const [ci] = p.hand.splice(fromIdx, 1);
-    p.hand.splice(insertAt, 0, ci);
+    p.hand.splice(Math.max(0, Math.min(insertAt, p.hand.length)), 0, ci);
     saveArena();
     renderArenaBoard();
+  }
+
+  // Cast vanuit een zone (de sleep-actie): haalt de kaart uit die zone en legt ze met castCardToStack op de stack.
+  // Eén functie zodat een gast dit als één commando naar de host kan sturen.
+  function castFromZone(playerIdx, zone, instanceId, destPlayerIdxForZone, destZone, targetInfo){
+    if (mpDispatchCommand("castFromZone", [playerIdx, zone, instanceId, destPlayerIdxForZone, destZone, targetInfo])) return;
+    const removedCi = removeInstance(playerIdx, zone, instanceId);
+    if (removedCi) castCardToStack(playerIdx, removedCi, destPlayerIdxForZone, destZone, targetInfo);
   }
 
   // Cast een kaart vanuit de hand naar de stack, met een target erbij.
@@ -1978,6 +2012,7 @@
   // - Klikt de CASTER zelf (nadat hij priority terugkreeg): de kaart
   //   resolvet echt en verhuist van de stack naar zijn bestemming.
   function resolveStackTop(playerIdx){
+    if (mpDispatchCommand("resolveStackTop", [playerIdx])) return;
     if (!arena || !arena.stack || arena.stack.length === 0) return;
     // Enkel de speler die deze client bedient mag voor zichzelf Resolve klikken (2026-11-25; voorheen enkel via de
     // disabled-vlag van de knop, terwijl takeStack*/activate* dit wel controleerden).
@@ -2051,12 +2086,16 @@
     if (r && !r.ok && r.reason) showArenaNotice(r.title || "Niet toegestaan", r.reason);
     return r;
   }
-  function takeStackInflict(entryId){ engine.takeStackInflict(clientOwnedPlayerIdx(), entryId); }
-  function takeStackDamage(entryId){ engine.takeStackDamage(clientOwnedPlayerIdx(), entryId); }
+  // Fase 5 (2026-11-30): als gast (netwerkmodus, seat p1) voert deze client de engine-acties niet zelf uit maar stuurt
+  // ze als commando naar de host (mpDispatchCommand); de host valideert, past toe en zendt de nieuwe stand.
+  function takeStackInflict(entryId){ if (mpDispatchCommand("takeStackInflict", [entryId])) return; engine.takeStackInflict(clientOwnedPlayerIdx(), entryId); }
+  function takeStackDamage(entryId){ if (mpDispatchCommand("takeStackDamage", [entryId])) return; engine.takeStackDamage(clientOwnedPlayerIdx(), entryId); }
   function activateMinionAttack(playerIdx, zone, instanceId){
+    if (mpDispatchCommand("attackWithMinion", [playerIdx, zone, instanceId])) return;
     notifyRefusal(engine.attackWithMinion(clientOwnedPlayerIdx(), playerIdx, zone, instanceId));
   }
   function activateAbility(playerIdx, zone, instanceId, abilityIdx){
+    if (mpDispatchCommand("activateAbility", [playerIdx, zone, instanceId, abilityIdx])) return;
     notifyRefusal(engine.activateAbility(clientOwnedPlayerIdx(), playerIdx, zone, instanceId, abilityIdx));
   }
   // Direct damage vanuit de zoom-overlay van een kaart op de stack; vraagt zo nodig eerst het schadetype.
@@ -2073,6 +2112,7 @@
   // enz.). In solo-modus is er geen restrictie: dit ene toestel bestuurt
   // sowieso beide spelers, dus geeft deze functie dan null (= "alles mag").
   function clientOwnedPlayerIdx(){
+    if (mpActingAs !== null) return mpActingAs;
     if (soloMode) return null;
     if (mySeat === "p0") return 0;
     if (mySeat === "p1") return 1;
@@ -2084,6 +2124,7 @@
   // beide true zijn, start automatisch beurt 1 van de vooraf willekeurig
   // bepaalde starter (readyCheck.starterIdx, bepaald in startArena()).
   function toggleReady(seatIdx){
+    if (mpDispatchCommand("toggleReady", [seatIdx])) return;
     if (!arena || !arena.readyCheck) return;
     if (!soloMode){
       const owned = clientOwnedPlayerIdx();
@@ -2213,6 +2254,7 @@
   });
 
   function showArenaNotice(title, message){
+    if (mpCapturedNotices){ mpCapturedNotices.push({ title, message }); return; }
     arenaNoticeOverlay.open({ title, message });
   }
 
@@ -2255,7 +2297,7 @@
     const ownedEnder = clientOwnedPlayerIdx();
     if (ownedEnder !== null && ownedEnder !== playerIdx) return;
     ensureArenaSettings();
-    if (!arena.settings.turnRedux){ endPlayerTurn(playerIdx); return; }
+    if (!arena.settings.turnRedux){ finishEndTurn(playerIdx, null); return; }
     const options = [
       { key: "bodyShield", label: "🛡️ Body-schild aanvullen" },
       { key: "mindShield", label: "🧠 Mind-schild aanvullen" },
@@ -2263,18 +2305,30 @@
     ];
     openArenaChoice("⏭️ Einde beurt — Rest: kies één schildje om aan te vullen", options, (shieldKey) => {
       if (!arena || arena.turn !== playerIdx) return;
-      restPlayer(playerIdx, shieldKey);
-      // Rest-triggers (stack-entries) vóór endPlayerTurn: de Burdens uit de hand komen daar
-      // bovenop te liggen en worden dus eerst afgehandeld (Inflict-spec vraag 4).
-      // Fase "stack" (Inflict) nu, vóór de discard; fase "direct" (Draw/Gain) pas NA de
-      // automatische discard, zodat een getrokken kaart in de hand blijft (Effecten-spec vraag 3).
-      fireRestTriggers(playerIdx, "stack");
-      endPlayerTurn(playerIdx, () => fireRestTriggers(playerIdx, "direct"));
+      finishEndTurn(playerIdx, shieldKey);
     });
+  }
+
+  // De uitvoering van END TURN na de schildkeuze (shieldKey null = zonder turnRedux, het oude gedrag). Eigen functie zodat
+  // een gast dit als één commando naar de host stuurt; de host controleert beurt en eigenaar.
+  function finishEndTurn(playerIdx, shieldKey){
+    if (mpDispatchCommand("finishEndTurn", [playerIdx, shieldKey])) return;
+    if (!arena || arena.turn !== playerIdx) return;
+    const ownedEnder = clientOwnedPlayerIdx();
+    if (ownedEnder !== null && ownedEnder !== playerIdx) return;
+    if (shieldKey === null || shieldKey === undefined){ endPlayerTurn(playerIdx); return; }
+    restPlayer(playerIdx, shieldKey);
+    // Rest-triggers (stack-entries) vóór endPlayerTurn: de Burdens uit de hand komen daar
+    // bovenop te liggen en worden dus eerst afgehandeld (Inflict-spec vraag 4).
+    // Fase "stack" (Inflict) nu, vóór de discard; fase "direct" (Draw/Gain) pas NA de
+    // automatische discard, zodat een getrokken kaart in de hand blijft (Effecten-spec vraag 3).
+    fireRestTriggers(playerIdx, "stack");
+    endPlayerTurn(playerIdx, () => fireRestTriggers(playerIdx, "direct"));
   }
 
 
   function inflictCurse(playerIdx, cardId){
+    if (mpDispatchCommand("inflictCurse", [playerIdx, cardId])) return;
     const p = arena.players[playerIdx];
     applyInflict(p, cardId, 1);
     const card = findCard(cardId);
@@ -2284,6 +2338,7 @@
   }
 
   function restPlayer(playerIdx, shieldKey){
+    if (mpDispatchCommand("restPlayer", [playerIdx, shieldKey])) return;
     const p = arena.players[playerIdx];
     const shieldLabels = { bodyShield: "Body-schild", mindShield: "Mind-schild", soulShield: "Soul-schild" };
     if (shieldKey && Object.prototype.hasOwnProperty.call(p.counters, shieldKey)){
@@ -2342,6 +2397,7 @@
   // per eenheid actionCost).
 
   function spendAction(playerIdx){
+    if (mpDispatchCommand("spendAction", [playerIdx])) return;
     const p = arena.players[playerIdx];
     if ((p.counters.actions || 0) <= 0) return;
     // Via de gedeelde spendResources (game-mechanics.js): teller -1 en Slumber-tik, zoals casten en payCosts.
@@ -2354,6 +2410,7 @@
   }
 
   function shuffleZoneIntoDeck(playerIdx, zone){
+    if (mpDispatchCommand("shuffleZoneIntoDeck", [playerIdx, zone])) return;
     const p = arena.players[playerIdx];
     if (p[zone].length === 0) return;
     const count = p[zone].length;
@@ -2366,6 +2423,7 @@
   }
 
   function shuffleDeck(playerIdx){
+    if (mpDispatchCommand("shuffleDeck", [playerIdx])) return;
     const p = arena.players[playerIdx];
     shuffleArray(p.deck);
     logAction(`🔀 ${p.name} schudt het deck`, "shuffle");
@@ -2374,6 +2432,7 @@
   }
 
   function adjustCounter(playerIdx, key, delta){
+    if (mpDispatchCommand("adjustCounter", [playerIdx, key, delta])) return;
     const c = arena.players[playerIdx].counters;
     c[key] = Math.max(0, (c[key] || 0) + delta);
     saveArena();
@@ -2381,6 +2440,7 @@
   }
 
   function setCounter(playerIdx, key, value){
+    if (mpDispatchCommand("setCounter", [playerIdx, key, value])) return;
     const c = arena.players[playerIdx].counters;
     c[key] = Math.max(0, parseInt(value) || 0);
     saveArena();
@@ -2722,11 +2782,12 @@
       confirmBtn.addEventListener("click", () => {
         const decision = { picks: picks.slice() };
         if (entry.action === "any") decision.action = consultDraft.action;
-        const r = notifyRefusal(engine.resolveConsult(clientOwnedPlayerIdx(), entry.instanceId, decision));
+        const r = mpDispatchCommand("resolveConsult", [entry.instanceId, decision]) ? { ok: true } : notifyRefusal(engine.resolveConsult(clientOwnedPlayerIdx(), entry.instanceId, decision));
         if (r && r.ok) consultDraft = { entryId: null, picks: [], action: null };
       });
       const cancelBtn = el.querySelector("#consult-cancel-btn");
       if (cancelBtn) cancelBtn.addEventListener("click", () => {
+        if (mpDispatchCommand("cancelConsult", [entry.instanceId])) return;
         notifyRefusal(engine.cancelConsult(clientOwnedPlayerIdx(), entry.instanceId));
       });
       el.querySelector("#consult-close-btn").addEventListener("click", () => {
@@ -2760,6 +2821,7 @@
   // Handmatige consult: de speler van deze client (solo: de eigenaar van het paneel) bekijkt een zone; mag alles kiezen
   // (0..alle kaarten) en kiest per keer de bestemming; Annuleer mag. count = getal of "all".
   function startManualConsult(ownerIdx, zone, count){
+    if (mpDispatchCommand("startManualConsult", [ownerIdx, zone, count])) return;
     const me = clientOwnedPlayerIdx();
     const casterIdx = (me !== null && me !== undefined) ? me : ownerIdx;
     notifyRefusal(engine.startConsult({
@@ -2855,6 +2917,7 @@
   }
 
   function renderArenaBoard(){
+    if (mpActingAs !== null){ mpRenderPending = true; return; }
     const wrap = document.getElementById("arena-players");
     wrap.innerHTML = "";
 
@@ -3750,7 +3813,11 @@
 
   // Bewaren + doorsturen. Tijdens de setup wordt er niets uitgezonden: daar loopt alles via "setup-seat"
   // (pushMySeat) en, bij terug naar de setup, via mpSendArenaState() in de btn-end-arena-handler.
+  // Fase 5: elke bordwijziging verhoogt arena.revision. De host zendt de stand uit (arena-state); een gast voert zijn
+  // wijziging lokaal optimistisch uit en stuurt ze als voorstel (arena-propose, baseRevision = revision ervoor) naar de
+  // host, die het voorstel aanvaardt of weigert (zie mpHostHandlePropose).
   function saveArena(){
+    if (arena && arena.phase === "board") arena.revision = (arena.revision || 0) + 1;
     saveArenaLocal();
     if (arena && arena.phase === "board") mpBroadcastState();
   }
@@ -3766,6 +3833,10 @@
     // is van nieuwere code en kan hier niet veilig gelezen worden: begin dan met een schone setup.
     if (arena.schemaVersion && arena.schemaVersion > ARENA_SCHEMA_VERSION){ arena = freshSetupArena(); return; }
     if (!arena.schemaVersion || arena.schemaVersion < ARENA_SCHEMA_VERSION) arena.schemaVersion = ARENA_SCHEMA_VERSION;
+    if (arena.phase === "board"){
+      if (typeof arena.revision !== "number") arena.revision = 0;
+      if (typeof arena.guestEpoch !== "number") arena.guestEpoch = 0;
+    }
     if (arena.phase === "board" && arena.players){
       arena.players.forEach(p => {
         if (!p.inPlayBody) p.inPlayBody = [];
@@ -3842,7 +3913,11 @@
   let mpRoom = null;
   // Moet overeenkomen met ARENA_PROTOCOL in server.js (zie "joined"). Een server met een ander (of geen) protocol
   // kent de nieuwe berichten (setup-seat, arena-chat) niet: dan melden we dat meteen i.p.v. half te werken.
-  const MP_PROTOCOL = 2;
+  const MP_PROTOCOL = 4;
+  // Fase 5: aantal verbonden spelers in de room (peer-count) en of de eerstvolgende arena-state onvoorwaardelijk
+  // overgenomen moet worden (na (her)verbinden, of nadat de host terug is).
+  let mpPeerCount = 0;
+  let mpAwaitFirstState = true;
   let mpIsHost = false;          // door de server toegekend (p0 = host); enkel de host start de wedstrijd
   let mpVersionMismatch = false; // een tegenstander met een andere arena-versie: status niet overschrijven
 
@@ -3882,6 +3957,32 @@
     const resetBoardBtn = document.getElementById("mp-btn-reset-board");
     if (resetSetupBtn) resetSetupBtn.style.display = showConnect ? "none" : "inline-block";
     if (resetBoardBtn) resetBoardBtn.style.display = showConnect ? "none" : "inline-block";
+    // "Word host": enkel voor een verbonden gast terwijl de host niet in de room is (de server controleert dat nog eens).
+    const canTakeHost = !!(mpConnected && mySeat && !mpIsHost && mpPeerCount < 2 && !soloMode);
+    ["mp-btn-takehost-setup", "mp-btn-takehost-board"].forEach(id => {
+      const b = document.getElementById(id);
+      if (b) b.style.display = canTakeHost ? "inline-block" : "none";
+    });
+  }
+
+  // Host-overname (protocol 4): de server wijst de nieuwe host aan en meldt dat aan iedereen in de room.
+  function mpHandleHostChanged(hostSeat){
+    if (!mySeat) return;
+    const wasHost = mpIsHost;
+    mpIsHost = (mySeat === hostSeat);
+    mpUpdateButtons();
+    if (mpIsHost && !wasHost){
+      // Ik ben nu de host: mijn stand is voortaan de leidende en gaat als beslissing naar de server (lastState).
+      if (arena && arena.phase === "board"){
+        arena.guestEpoch = (arena.guestEpoch || 0) + 1;
+        saveArenaLocal();
+        mpSendArenaState({ force: true });
+      }
+    } else if (!mpIsHost && wasHost){
+      mpAwaitFirstState = true; // een andere speler is host geworden: zijn stand overnemen
+    }
+    if (!mpVersionMismatch) mpSetStatus(`Verbonden — room "${mpRoom}"${mpRoleSuffix()}.`, "ok");
+    if (arena && arena.phase === "setup") renderArenaSetup();
   }
 
   function mpRandomRoomCode(){
@@ -3936,6 +4037,8 @@
     const room = mpRoom;
     mySeat = (msg.seat === "p0" || msg.seat === "p1") ? msg.seat : null;
     mpIsHost = !!msg.isHost;
+    mpAwaitFirstState = true;
+    mpUpdateButtons();
     if (!mySeat) return;
     mpSetStatus(`Verbonden — room "${room}"${mpRoleSuffix()}${msg.resumed ? " — plek hersteld" : ""}.`, "ok");
     if (msg.hasState){
@@ -4061,20 +4164,48 @@
       } else if (msg.type === "arena-chat-clear"){
         mpHandleArenaChatClear();
       } else if (msg.type === "arena-state"){
-        mpApplyRemoteState(msg.arena);
+        mpApplyRemoteState(msg.arena, msg.force === true);
+      } else if (msg.type === "host-changed"){
+        mpHandleHostChanged(msg.hostSeat);
+      } else if (msg.type === "host-denied"){
+        showArenaNotice("Host-rol niet overgenomen", msg.reason || "De host is nog verbonden.");
+      } else if (msg.type === "arena-propose"){
+        mpHostHandlePropose(msg);
+      } else if (msg.type === "arena-action"){
+        mpHostHandleAction(msg);
+      } else if (msg.type === "arena-action-result"){
+        if (msg.ok === false && msg.reason) showArenaNotice(msg.title || "Niet toegestaan", msg.reason);
       } else if (msg.type === "peer-count"){
-        if (mpVersionMismatch) return; // de versie-melding niet meteen overschrijven
         const count = msg.count || 1;
+        const before = mpPeerCount;
+        mpPeerCount = count;
+        // De tegenstander is (terug) in de room: de host zendt zijn stand opnieuw uit als beslissing, de gast neemt de
+        // eerstvolgende stand van de host onvoorwaardelijk over (zijn lokale optimistische wijzigingen gingen mogelijk
+        // verloren terwijl de host weg was).
+        if (before < 2 && count > 1 && mySeat){
+          if (mpIsHost){
+            if (arena && arena.phase === "board") mpSendArenaState({ force: true });
+          } else {
+            mpAwaitFirstState = true;
+          }
+        }
+        if (mpVersionMismatch) return; // de versie-melding niet meteen overschrijven
+        mpUpdateButtons();
+        const hostGone = !mpIsHost && mySeat && count < 2;
         mpSetStatus(
           count > 1
             ? `Verbonden — room "${room}" — tegenstander aanwezig${mpRoleSuffix()}.`
-            : `Verbonden — room "${room}" — wachten op tegenstander…${mpRoleSuffix()}`,
-          "ok"
+            : (hostGone
+                ? `Verbonden — room "${room}" — host weggevallen: wacht tot hij terugkomt, of klik "Word host"${mpRoleSuffix()}`
+                : `Verbonden — room "${room}" — wachten op tegenstander…${mpRoleSuffix()}`),
+          count > 1 || !hostGone ? "ok" : "err"
         );
       }
     },
     onClose(){
       mpConnected = false;
+      mpPeerCount = 0;
+      mpAwaitFirstState = true;
       mpUpdateButtons();
     },
   });
@@ -4098,6 +4229,8 @@
     mpSync.send({ type: "leave", release: true });
     mpSync.disconnect();
     mpConnected = false;
+    mpPeerCount = 0;
+    mpAwaitFirstState = true;
     mySeat = null;
     mpIsHost = false;
     mpVersionMismatch = false;
@@ -4107,11 +4240,138 @@
   }
 
   // Stuurt de stand uit zonder de matchchat (die loopt apart, zie "arena-chat"). De ontvanger houdt zijn eigen chat.
-  function mpSendArenaState(){
+  // Fase 5: de host is de enige die "arena-state" schrijft. Een gast stuurt zijn stand als voorstel (arena-propose);
+  // baseRevision = de revisie vóór zijn lokale wijziging (saveArena heeft ze net verhoogd). Een setup-stand (terug naar de
+  // setup) volgt de host altijd. extra.force = beslissing van de host die de gast onvoorwaardelijk moet overnemen.
+  function mpIsGuest(){ return !soloMode && mpConnected && !!mySeat && !mpIsHost; }
+
+  function mpSendArenaState(extra){
     if (!arena || !mpConnected) return;
     const copy = Object.assign({}, arena);
     delete copy.chat;
-    mpSync.send({ type: "arena-state", arena: copy });
+    if (mpIsGuest()){
+      mpSync.send({ type: "arena-propose", baseRevision: arena.phase === "board" ? ((arena.revision || 0) - 1) : 0, arena: copy });
+      return;
+    }
+    const msg = { type: "arena-state", arena: copy };
+    if (extra && extra.force) msg.force = true;
+    mpSync.send(msg);
+  }
+
+  // Gast -> host: een engine-actie als commando (de gast past niets lokaal toe). Geeft true als het commando verstuurd is.
+  function mpDispatchCommand(cmd, args){
+    if (!mpIsGuest() || !arena || arena.phase !== "board") return false;
+    if (mpPeerCount < 2){
+      showArenaNotice("Host weggevallen", "De host is niet verbonden; je actie is niet doorgestuurd. Wacht tot de host terug is, of klik op \"Word host\" om zelf de host-rol over te nemen.");
+      return true;
+    }
+    mpSync.send({ type: "arena-action", baseRevision: arena.revision || 0, cmd, args });
+    return true;
+  }
+
+  // Host: commando's die een gast mag sturen (de engine valideert met de seat van de gast, speler 1).
+  const MP_COMMANDS = {
+    takeStackInflict: (a, g) => engine.takeStackInflict(a, g[0]),
+    takeStackDamage: (a, g) => engine.takeStackDamage(a, g[0]),
+    attackWithMinion: (a, g) => engine.attackWithMinion(a, g[0], g[1], g[2]),
+    activateAbility: (a, g) => engine.activateAbility(a, g[0], g[1], g[2], g[3]),
+    resolveConsult: (a, g) => engine.resolveConsult(a, g[0], g[1]),
+    cancelConsult: (a, g) => engine.cancelConsult(a, g[0]),
+    // Fase 5b: de UI-laag van arena.html. Ze draaien op de host met mpActingAs = seat van de gast (clientOwnedPlayerIdx()),
+    // zodat de bestaande eigenaarscontroles (resolve, einde beurt, Ready) ook voor de gast gelden.
+    resolveStackTop: (a, g) => resolveStackTop(g[0]),
+    toggleReady: (a, g) => toggleReady(g[0]),
+    finishEndTurn: (a, g) => finishEndTurn(g[0], g[1]),
+    castFromZone: (a, g) => castFromZone(g[0], g[1], g[2], g[3], g[4], g[5]),
+    performCardMove: (a, g) => enginePerformCardMove(...g),
+    addCounterToInstance: (a, g) => engineAddCounterToInstance(...g),
+    removeCounterFromInstance: (a, g) => engineRemoveCounterFromInstance(...g),
+    setTapped: (a, g) => engineSetTapped(...g),
+    moveHandCard: (a, g) => moveHandCard(g[0], g[1], g[2]),
+    drawCard: (a, g) => drawCard(g[0]),
+    spendAction: (a, g) => spendAction(g[0]),
+    restPlayer: (a, g) => restPlayer(g[0], g[1]),
+    inflictCurse: (a, g) => inflictCurse(g[0], g[1]),
+    shuffleDeck: (a, g) => shuffleDeck(g[0]),
+    shuffleZoneIntoDeck: (a, g) => shuffleZoneIntoDeck(g[0], g[1]),
+    adjustCounter: (a, g) => adjustCounter(g[0], g[1], g[2]),
+    setCounter: (a, g) => setCounter(g[0], g[1], g[2]),
+    startManualConsult: (a, g) => startManualConsult(g[0], g[1], g[2])
+  };
+
+  // Commando's die tegen de actuele stand gecontroleerd worden (baseRevision moet gelijk zijn aan de revisie van de host):
+  // alles wat met de stack, de beurt of de regels te maken heeft. De vrije acties (tellers, kaarten verplaatsen, tappen,
+  // trekken, schudden ...) worden altijd uitgevoerd, anders zouden snelle klikken (bv. + + +) elkaar afwijzen.
+  const MP_STRICT = {
+    takeStackInflict: 1, takeStackDamage: 1, attackWithMinion: 1, activateAbility: 1, resolveConsult: 1, cancelConsult: 1,
+    resolveStackTop: 1, finishEndTurn: 1, castFromZone: 1, toggleReady: 1
+  };
+
+  // Host: wijst een voorstel/commando af. guestEpoch gaat omhoog zodat al onderweg zijnde voorstellen op dezelfde (nu
+  // ongeldige) lijn genegeerd worden; de gast krijgt de huidige stand als beslissing (force) plus een melding.
+  function mpHostReject(){
+    arena.guestEpoch = (arena.guestEpoch || 0) + 1;
+    saveArenaLocal();
+    mpSendArenaState({ force: true });
+    mpSync.send({ type: "arena-action-result", ok: false, title: "Actie niet doorgevoerd", reason: "De host was je net voor of de stand is intussen veranderd. Je ziet nu de actuele stand; probeer het opnieuw." });
+  }
+
+  function mpHostHandlePropose(msg){
+    if (!mpIsHost || soloMode || !arena || !msg || !msg.arena) return;
+    const p = msg.arena;
+    if (p.schemaVersion !== ARENA_SCHEMA_VERSION){ mpRejectRemoteState(p); return; }
+    if (p.phase === "setup"){
+      // De gast ging terug naar de setup (Nieuwe wedstrijd/instellingen): eerst de setup-stand uitzenden, dan zelf terug naar
+      // een verse setup (die zendt mijn seat opnieuw uit — in die volgorde, anders wist de setup-stand die seat bij de gast).
+      const s = freshSetupArena();
+      s.roomCode = mpRoom || null;
+      mpSync.send({ type: "arena-state", arena: s });
+      mpApplyRemoteState(p, true);
+      return;
+    }
+    if (arena.phase !== "board" || p.phase !== "board") return;
+    if ((p.guestEpoch || 0) !== (arena.guestEpoch || 0)) return; // gebouwd op een al afgewezen lijn: de gast kreeg al de beslissing
+    if (msg.baseRevision !== arena.revision || p.revision !== msg.baseRevision + 1){ mpHostReject(); return; }
+    mpSuppressBroadcast = true;
+    const localChat = Array.isArray(arena.chat) ? arena.chat : [];
+    arena = p;
+    arena.chat = localChat;
+    if (mpRoom) arena.roomCode = mpRoom;
+    ensureArenaSettings();
+    saveArenaLocal();
+    mpSuppressBroadcast = false;
+    renderArenaTab();
+    // Bevestiging en nieuwe lastState: de host is de enige schrijver. De gast negeert dit (zelfde revisie als lokaal).
+    mpSendArenaState();
+  }
+
+  function mpHostHandleAction(msg){
+    if (!mpIsHost || soloMode || !arena || arena.phase !== "board" || !msg) return;
+    const fn = MP_COMMANDS[msg.cmd];
+    if (!fn || !Array.isArray(msg.args)){
+      mpSync.send({ type: "arena-action-result", ok: false, title: "Onbekend commando", reason: "De host kent deze actie niet (" + String(msg.cmd) + "). Gebruik dezelfde arena-versie." });
+      return;
+    }
+    if (MP_STRICT[msg.cmd] && msg.baseRevision !== arena.revision){ mpHostReject(); return; }
+    let r = null;
+    // De gast is de andere speler dan ik: seat p0 = speler 0, p1 = speler 1 (de host-rol staat los van de seat).
+    const guestIdx = mySeat === "p0" ? 1 : 0;
+    mpActingAs = guestIdx;
+    mpCapturedNotices = [];
+    const notices = mpCapturedNotices;
+    try { r = fn(guestIdx, msg.args); }
+    catch (e){
+      console.error("Commando mislukt:", msg.cmd, e);
+      mpSync.send({ type: "arena-action-result", ok: false, title: "Fout bij de host", reason: "De host kon de actie niet uitvoeren." });
+    }
+    finally {
+      mpActingAs = null;
+      mpCapturedNotices = null;
+    }
+    // Het bord van de host werd tijdens het commando niet hertekend (zie renderArenaBoard): nu wel.
+    if (mpRenderPending){ mpRenderPending = false; renderArenaBoard(); }
+    if (r && r.ok === false) mpSync.send({ type: "arena-action-result", ok: false, title: r.title, reason: r.reason });
+    else if (notices.length) mpSync.send({ type: "arena-action-result", ok: false, title: notices[0].title, reason: notices[0].message });
   }
 
   function mpBroadcastState(){
@@ -4134,8 +4394,15 @@
     }
   }
 
-  function mpApplyRemoteState(remoteArena){
+  function mpApplyRemoteState(remoteArena, force){
     if (!remoteArena || remoteArena.schemaVersion !== ARENA_SCHEMA_VERSION){ mpRejectRemoteState(remoteArena); return; }
+    // Gast (fase 5): een stand met een lagere of gelijke revisie dan mijn (optimistische) lokale stand is een bevestiging
+    // of een achterhaalde stand: negeren. Een beslissing van de host (force), de eerste stand na (her)verbinden en elke
+    // setup-stand worden wel altijd overgenomen.
+    const mustApply = force === true || mpAwaitFirstState;
+    if (!mustApply && mpIsGuest() && remoteArena.phase === "board" && arena && arena.phase === "board" &&
+        typeof remoteArena.revision === "number" && remoteArena.revision <= (arena.revision || 0)) return;
+    mpAwaitFirstState = false;
     mpVersionMismatch = false;
     mpSuppressBroadcast = true;
     // De matchchat zit niet in de uitgezonden stand: mijn eigen chat blijft staan.
@@ -4172,6 +4439,13 @@
     document.getElementById("mp-btn-connect-setup").addEventListener("click", mpConnect);
     document.getElementById("mp-btn-disconnect-setup").addEventListener("click", mpDisconnect);
     document.getElementById("mp-btn-disconnect-board").addEventListener("click", mpDisconnect);
+    const takeHostHandler = () => {
+      if (!mpConnected || !mySeat || mpIsHost) return;
+      if (!confirm("De host is weg. Zelf host worden? Jouw stand op dit scherm wordt dan de leidende stand. Komt de oorspronkelijke host terug, dan is hij de gast.")) return;
+      mpSync.send({ type: "take-host" });
+    };
+    document.getElementById("mp-btn-takehost-setup").addEventListener("click", takeHostHandler);
+    document.getElementById("mp-btn-takehost-board").addEventListener("click", takeHostHandler);
 
     const resetRoomHandler = () => {
       if (!mpConnected) return;
