@@ -2076,6 +2076,8 @@
 
   function extractCardsFromJson(parsed){
     if (Array.isArray(parsed)) return parsed;
+    // Een volledig databasebestand (zoals op Drive): { collection: [...], ... }
+    if (parsed && typeof parsed === "object" && Array.isArray(parsed.collection)) return parsed.collection;
     if (parsed && typeof parsed === "object") return [parsed];
     return null;
   }
