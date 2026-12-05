@@ -155,9 +155,9 @@
 
     <div id="login-form-fields">
       <label for="login-username">Naam</label>
-      <input type="text" id="login-username" placeholder="Je naam (vrij te kiezen)" autocomplete="off">
+      <input type="text" id="login-username" placeholder="Je accountnaam" autocomplete="username">
       <label for="login-password">Wachtwoord</label>
-      <input type="password" id="login-password" placeholder="Wachtwoord voor de Drive-sync" autocomplete="off">
+      <input type="password" id="login-password" placeholder="Je wachtwoord" autocomplete="current-password">
       <button class="btn primary" id="btn-login">Inloggen</button>
     </div>
 
@@ -275,24 +275,29 @@
   // card-data.js — was hier woord-voor-woord hetzelfde Fisher-Yates-
   // algoritme als arena.html se shuffleArray(), enkel niet-destructief.
 
+  // Big bang (Hiaat 2): requires-kaarten enkel als de vereiste kaart al in het deck zit; extra stappen met een thema.
+  function ownedSoFar(){ return starterCards.concat(picks.map(p => p.card)); }
   function poolForStep(step){
     if (step.kind === "destiny"){
-      return collection.filter(c => c.type === "Destiny" && c.phase === DRAFT_PHASE && c.draftLegal && !seenDestinyIds.has(c.id));
+      return collection.filter(c => c.type === "Destiny" && c.phase === DRAFT_PHASE && c.draftLegal && !seenDestinyIds.has(c.id) && draftRequiresMet(c, ownedSoFar()));
     }
     if (step.kind === "card"){
-      return collection.filter(c => c.type !== "Destiny" && c.type !== "Burden" && c.phase === DRAFT_PHASE && c.draftLegal);
+      return collection.filter(c => c.type !== "Destiny" && c.type !== "Burden" && c.phase === DRAFT_PHASE && c.draftLegal
+        && draftRequiresMet(c, ownedSoFar()) && (!step.extra || draftThemeMatches(c, step.themes)));
     }
     // burden
     return collection.filter(c => c.type === "Burden" && c.draftLegal);
   }
 
   function stepTitle(step){
+    if (step.extra) return step.label || "Extra pick";
     if (step.kind === "destiny") return DESTINY_TITLES[step.destinyRound];
     if (step.kind === "card") return "Choose a card";
     return "Carry your Burdens";
   }
 
   function stepProgress(step){
+    if (step.extra) return `Extra pick ${step.extraIndex + 1} van ${step.extraCount}`;
     if (step.kind === "destiny") return `Destiny ${step.destinyRound + 1} van ${DESTINY_ROUNDS}`;
     if (step.kind === "card") return `Destiny ${step.destinyRound + 1} van ${DESTINY_ROUNDS} · Kaart ${step.pickIndex + 1} van ${PICKS_PER_DESTINY_ROUND}`;
     return `Burden ${step.burdenRound + 1} van ${BURDEN_ROUNDS}`;
@@ -409,6 +414,15 @@
       currentOfferPool.forEach(c => seenDestinyIds.add(c.id));
     }
     picks.push({ card, kind: step.kind });
+    // Big bang (Hiaat 2): gevolgen van de pick (extra pick-rondes, seek, swap) en Mouse-achtige kaarten (autoAdd).
+    const cons = draftPickConsequences(card, (id) => collection.find(c => c.id === id));
+    if (cons.steps.length) SEQUENCE.splice(stepIndex + 1, 0, ...cons.steps);
+    cons.seek.forEach(c => picks.push({ card: c, kind: "seek" }));
+    cons.swaps.forEach(sw => {
+      const i = starterCards.findIndex(c => c.id === sw.from.id);
+      if (i >= 0) starterCards[i] = sw.to;
+    });
+    draftAutoAdds(currentOfferPool, card).forEach(c => picks.push({ card: c, kind: "auto" }));
     stepIndex++;
     renderSidebar();
     advance();
@@ -425,6 +439,8 @@
   function startApprenticeDraft(){
     started = true;
     stepIndex = 0;
+    // Big bang (Hiaat 2): extra stappen van een vorige draft weghalen.
+    for (let i = SEQUENCE.length - 1; i >= 0; i--) if (SEQUENCE[i].extra) SEQUENCE.splice(i, 1);
     seenDestinyIds = new Set();
     picks = [];
     starterCards = collection.filter(c => c.phase === "Starter");

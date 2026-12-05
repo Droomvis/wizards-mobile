@@ -264,9 +264,9 @@
 
     <div id="login-form-fields">
       <label for="login-username">Naam</label>
-      <input type="text" id="login-username" placeholder="Je naam (vrij te kiezen)" autocomplete="off">
+      <input type="text" id="login-username" placeholder="Je accountnaam" autocomplete="username">
       <label for="login-password">Wachtwoord</label>
-      <input type="password" id="login-password" placeholder="Wachtwoord voor de Drive-sync" autocomplete="off">
+      <input type="password" id="login-password" placeholder="Je wachtwoord" autocomplete="current-password">
       <button class="btn primary" id="btn-login">Inloggen</button>
     </div>
 
@@ -645,11 +645,7 @@
     try {
       const fresh = await DriveAuth.fetchFullSync(drivePassword);
       const merged = Object.assign({}, fresh, { ravenNotice, forum });
-      const res = await fetch(DriveAuth.driveUrl(drivePassword), {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(merged)
-      });
+      const res = await DriveAuth.postSave(drivePassword, merged);
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error) throw new Error((data && data.error) || "Wegschrijven mislukt");
       driveData = merged;

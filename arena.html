@@ -332,6 +332,8 @@
     background: var(--panel); border:1px solid var(--border); border-radius:8px;
     padding:11px 13px; box-shadow:0 10px 24px rgba(0,0,0,0.55);
     display:flex; flex-direction:column; gap:9px; cursor:default;
+    /* Scrollbar (2026-12-02): de lijst is te lang geworden voor het scherm; de exacte max-height zet de arena-code bij het openen. */
+    max-height:70vh; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin;
   }
   .player-settings-popover .settings-title{
     font-size:10.5px; text-transform:uppercase; letter-spacing:0.5px; color: var(--ink-dim);
@@ -403,11 +405,23 @@
     border-radius:4px; padding:1px 5px; margin-left:2px; white-space:nowrap;
   }
 
-  .p-wizard-stats{ display:flex; flex-direction:column; gap:4px; flex-shrink:0; }
+  .p-wizard-stats{ display:flex; flex-direction:column; gap:4px; flex-shrink:0; position:relative; }
+  .counter-box.wizardstat-box input.stat-temp{ font-weight:900; text-decoration:underline; }
+  /* Hiaat 8b (auteur 2026-12-05): overzicht van de actieve buffs (aanhoudende effecten) bij mouseover. */
+  .buffs-badge{ position:relative; font-size:10px; color:#e8d49a; border:1px solid #7a6a33; background:rgba(122,106,51,0.25);
+    border-radius:5px; padding:2px 6px; cursor:help; white-space:nowrap; text-align:center; }
+  .buffs-badge .buffs-pop{ display:none; position:absolute; z-index:50; left:0; top:100%; margin-top:4px; min-width:220px; max-width:320px;
+    background:#1c1a24; border:1px solid #7a6a33; border-radius:6px; padding:6px 8px; text-align:left; white-space:normal;
+    box-shadow:0 4px 14px rgba(0,0,0,0.5); color:#ddd; font-size:11px; line-height:1.35; }
+  .buffs-badge:hover .buffs-pop, .buffs-badge:focus .buffs-pop{ display:block; }
+  .buffs-pop .bp-title{ font-weight:bold; color:#e8d49a; margin-bottom:3px; }
+  .buffs-pop .bp-row{ margin:2px 0; }
   .counter-box.wizardstat-box{ gap:4px; padding:3px 5px; border-radius:5px; }
   .counter-box.wizardstat-box .c-label{ font-size:9.5px; min-width:26px; letter-spacing:0.2px; }
   .counter-box.wizardstat-box button{ width:17px; height:17px; font-size:11px; border-radius:4px; }
   .counter-box.wizardstat-box input{ width:26px; font-size:11px; padding:2px 1px; }
+  .counter-box.wizardstat-box input.stat-up{ font-weight:700; color:#2e9e4f; }
+  .counter-box.wizardstat-box input.stat-down{ font-weight:700; color:#d64545; }
 
   .p-sidebar{ flex:0 0 220px; display:flex; flex-direction:column; gap:8px; }
   .p-sidebar .mini-zone-label{
@@ -732,9 +746,9 @@
 
     <div id="login-form-fields">
       <label for="login-username">Naam</label>
-      <input type="text" id="login-username" placeholder="Je naam (vrij te kiezen)" autocomplete="off">
+      <input type="text" id="login-username" placeholder="Je accountnaam" autocomplete="username">
       <label for="login-password">Wachtwoord</label>
-      <input type="password" id="login-password" placeholder="Wachtwoord voor de Drive-sync" autocomplete="off">
+      <input type="password" id="login-password" placeholder="Je wachtwoord" autocomplete="current-password">
       <button class="btn primary" id="btn-login">Inloggen</button>
     </div>
 
@@ -958,6 +972,9 @@
   // netwerk-seat van de tegenstander komt — die drie bronnen leveren
   // uiteindelijk allemaal gewoon zo'n qty-map op.
   function buildDeckInstances(qty){
+    // Big bang (Hiaat 2): swap/seek van de Wizard in het deck.
+    const wiz = applyWizardDeckEffects(qty, findCard);
+    qty = wiz.qty;
     const list = [];
     Object.entries(qty || {}).forEach(([cardId, n]) => {
       for (let i = 0; i < (n || 0); i++) list.push({ instanceId: uid(), cardId, tapped: false, counters: freshCounters() });
@@ -1009,7 +1026,7 @@
     // niets (dat gebeurt enkel nog door acties te spenderen, zie
     // tickSlumberOnce); Spite zakt bij rest naar de Soul-stat i.p.v. naar 0
     // (en blijft behouden als ze al <= Soul-stat is). UIT = het oude gedrag.
-    return { autoPayCost: true, enforceCastLegality: true, resolveEnabled: true, hideOpponentHand: true, freeActionSpending: true, turnRedux: true, resolveEffects: true, burdenDiscardStack: true, discardEffects: true, restEffects: true, inflictEffects: true, directEffects: true, turnEffects: true, playedEffects: true, abilityEffects: true, enterPlayEffects: true, cardEffects: true, reactiveEffects: true, consultEffects: true };
+    return { autoPayCost: true, enforceCastLegality: true, resolveEnabled: true, hideOpponentHand: true, freeActionSpending: true, turnRedux: true, resolveEffects: true, shieldEffects: true, burdenDiscardStack: true, discardEffects: true, restEffects: true, inflictEffects: true, directEffects: true, turnEffects: true, playedEffects: true, abilityEffects: true, enterPlayEffects: true, cardEffects: true, reactiveEffects: true, consultEffects: true, staticEffects: true };
   }
 
   function ensureArenaSettings(){
@@ -1024,7 +1041,7 @@
     // tandwiel-menu is een nieuwe instelling voor een lopende match gewoon aan te vinken.
     const defaults = freshArenaSettings();
     Object.keys(defaults).forEach(key => {
-      if (arena.settings[key] === undefined) arena.settings[key] = false;
+      if (arena.settings[key] === undefined) arena.settings[key] = (key === "staticEffects"); // uitzondering: statics (Fase A) draaiden al zonder instelling, dus lopende matches houden ze AAN
     });
   }
 
@@ -1544,7 +1561,7 @@
     ensureArenaSettings();
     const card = findCard(ci.cardId);
     return checkCastLegality(
-      { settings: arena.settings, stack: arena.stack, turn: arena.turn, players: arena.players },
+      { settings: arena.settings, stack: arena.stack, turn: arena.turn, players: arena.players, lingering: arena.lingering },
       casterIdx,
       card
     );
@@ -1657,7 +1674,7 @@
                 // Target is zelf een kaart die nog op de stack ligt (bv. met
                 // het oog op een latere "tegenwerk"-actie): zo'n kaart heeft
                 // geen zone-eigenaar, onthoud in plaats daarvan wie ze cast'te.
-                targetInfo = { playerIdx: null, cardId: tCi.cardId, onStack: true, stackCasterIdx: tCi.casterIdx };
+                targetInfo = { playerIdx: null, cardId: tCi.cardId, onStack: true, stackCasterIdx: tCi.casterIdx, stackInstanceId: tCi.instanceId };
               } else {
                 targetInfo = { playerIdx: tPlayerIdx, cardId: tCi ? tCi.cardId : null, instanceId: tCi ? tCi.instanceId : null, zone: tZone };
               }
@@ -1760,7 +1777,7 @@
             ${attackEffect ? `
             <div>
               <div class="zoom-section-label">Attack</div>
-              <button type="button" class="btn primary zoom-tap-btn" id="zoom-attack-btn" ${attackCostCheck.ok ? "" : `disabled title="${String(attackCostCheck.reason).replace(/"/g, "&quot;")}"`}>⚔ Attack — ${permanentRelevantStat(card, zone)} ${DAMAGE_TYPE_LABELS[PERMANENT_DAMAGE_STATKEY[zone]]}-schade</button>
+              <button type="button" class="btn primary zoom-tap-btn" id="zoom-attack-btn" ${attackCostCheck.ok ? "" : `disabled title="${String(attackCostCheck.reason).replace(/"/g, "&quot;")}"`}>⚔ Attack — ${permanentRelevantStat(card, zone, ci && ci.counters)} ${DAMAGE_TYPE_LABELS[PERMANENT_DAMAGE_STATKEY[zone]]}-schade</button>
               <div class="zoom-hint">${attackCostTxt ? `Kost: ${attackCostTxt}. ` : ""}Legt de schade op de stack tegen de Wizard van de tegenstander.${attackCostCheck.ok ? "" : ` <span style="color:#e79aaa;">⚠ ${attackCostCheck.reason}</span>`}</div>
             </div>
             ` : ""}
@@ -1898,9 +1915,44 @@
   // Cast vanuit een zone (de sleep-actie): haalt de kaart uit die zone en legt ze met castCardToStack op de stack.
   // Eén functie zodat een gast dit als één commando naar de host kan sturen.
   function castFromZone(playerIdx, zone, instanceId, destPlayerIdxForZone, destZone, targetInfo){
+    // Big bang (Hiaat 7, modi): een kaart met effecten/statics met een `mode` vraagt eerst welke modus.
+    {
+      const mci = findInstance(playerIdx, zone, instanceId);
+      const mcard = mci ? findCard(mci.cardId) : null;
+      const modes = mcard ? Array.from(new Set([].concat(mcard.effects || [], mcard.statics || []).map(e => e && e.mode).filter(Boolean))) : [];
+      if (modes.length > 1 && !(targetInfo && targetInfo.mode)){
+        openArenaChoice(`🎛️ "${escapeHtml(mcard.name || "(naamloos)")}" — kies een modus`, modes.map(m => ({ key: m, label: escapeHtml(m) })),
+          (m) => castFromZone(playerIdx, zone, instanceId, destPlayerIdxForZone, destZone, Object.assign({}, targetInfo || {}, { mode: m })));
+        return;
+      }
+    }
     if (mpDispatchCommand("castFromZone", [playerIdx, zone, instanceId, destPlayerIdxForZone, destZone, targetInfo])) return;
+    // Expressietaal Stap 7a (besluit V1): het gekozen doelwit moet aan de doelwit-filters van de kaart voldoen.
+    // Hier (en niet enkel in de sleep-code) zodat ook een commando van de gast door de host getoetst wordt.
+    ensureArenaSettings();
+    if (arena.settings.enforceCastLegality){
+      const castCi = findInstance(playerIdx, zone, instanceId);
+      const castCard = castCi ? findCard(castCi.cardId) : null;
+      if (castCard){
+        const ref = castTargetRef(castCard, targetInfo, destPlayerIdxForZone, destZone);
+        const chk = checkCastTargetFilters(castCard, ref, { players: arena.players, controllerIdx: playerIdx, findCardFn: findCard, sourceCard: castCard });
+        if (!chk.ok){ showArenaNotice("Ongeldig doelwit", `"${castCard.name || "(naamloos)"}": ${chk.reason}`); return; }
+      }
+    }
     const removedCi = removeInstance(playerIdx, zone, instanceId);
     if (removedCi) castCardToStack(playerIdx, removedCi, destPlayerIdxForZone, destZone, targetInfo);
+  }
+
+  // Doelwit van een cast (sleepbestemming) als targetRef: een specifieke kaart (niet op de stack), anders de In Play-zone
+  // van een speler; bij een Manifestation is de zone haar bestemming en dus geen doelwit. Gedeeld door castCardToStack en
+  // de doelwit-filtercontrole in castFromZone (Stap 7a).
+  function castTargetRef(card, targetInfo, destPlayerIdxForZone, destZone){
+    const isManifestation = card && card.type === "Manifestation";
+    // Big bang (stack-acties): gesleept op een entry op de stack -> die entry is het doelwit.
+    if (targetInfo && targetInfo.onStack && targetInfo.stackInstanceId) return { kind: "stack", instanceId: targetInfo.stackInstanceId };
+    return (targetInfo && targetInfo.instanceId && !targetInfo.onStack && targetInfo.playerIdx !== null)
+      ? { kind: "card", playerIdx: targetInfo.playerIdx, zone: targetInfo.zone, instanceId: targetInfo.instanceId }
+      : ((!isManifestation && destZone && destPlayerIdxForZone !== null) ? { kind: "zone", playerIdx: destPlayerIdxForZone, zone: destZone } : null);
   }
 
   // Cast een kaart vanuit de hand naar de stack, met een target erbij.
@@ -1926,12 +1978,18 @@
     // kunnen testen (of net uit te zetten om iets anders te testen).
     ensureArenaSettings();
     const castReadied = []; // Fase D (OnReady): kaarten die door de Slumber-tikken van deze cast ready werden
+    const castTicked = []; // Big bang: kaarten die een tijdteller verloren (OnTimeCounterRemoved)
+    let castActions = 0; // Hiaat 3 (OnActionTaken): aantal acties dat het casten kostte
     if (arena.settings.autoPayCost && castPaysCost(card)){
       const casterPlayer = arena.players[casterIdx];
       // Sinds 2026-11-25 via de gedeelde spendResources (game-mechanics.js), dezelfde plek als payCosts en
       // spendAction: elke besteedde actie (actionCost) tikt hier ook Slumber af/readiet kaarten.
-      const spent = spendResources(casterPlayer, parseInt(card.spiteCost, 10) || 0, parseInt(card.actionCost, 10) || 0);
+      // Hiaat 8c: kostverlagingen (Wizard Staff, ...) eerst; die zijn daarna op.
+      const castCost = engine.consumeCostReductions(casterIdx, card);
+      castActions = castCost.action;
+      const spent = spendResources(casterPlayer, castCost.spite, castActions, engine.holdCanReady);
       spent.readied.forEach(x => castReadied.push(x));
+      (spent.ticked || []).forEach(x => castTicked.push(x));
       if (spent.parts.length){
         logAction(`💸 ${casterPlayer.name} betaalt ${spent.parts.join(" ")} om "${card.name || "(naamloos)"}" te casten` +
           (spent.tickedCount || spent.readiedCount ? ` (${spent.tickedCount} tijdteller(s) verwerkt, ${spent.readiedCount} kaart(en) ready)` : ""), "pay-cost");
@@ -1948,10 +2006,20 @@
       const opponentPlayer = arena.players[opponentIdx];
       opponentPlayer.counters.spite = (opponentPlayer.counters.spite || 0) + 1;
       logAction(`🔥 ${opponentPlayer.name} krijgt +1 Spite door het casten van "${card ? (card.name || "(naamloos)") : "(verwijderde kaart)"}" (door ${arena.players[casterIdx].name})`, "spite-gain");
+      engine.firePlayerEvent("OnSpiteGained", opponentIdx, { amount: 1 });
     }
 
     let resolveDestPlayerIdx, resolveDestZone;
-    if (isManifestation && destZone && destPlayerIdxForZone !== null){
+    // Hiaat 8d (auteur: Public Debate kiest haar doelwit bij het casten): een Manifestation met een OnResolve-effect op
+    // "chosen", gesleept op een kaart van een ANDERE speler, landt in de zone van dezelfde kolom bij de CASTER zelf;
+    // de kaart waarop ze gesleept werd is haar doelwit.
+    const manifTargetsCard = isManifestation && targetInfo && targetInfo.instanceId && !targetInfo.onStack
+      && targetInfo.playerIdx !== null && targetInfo.playerIdx !== casterIdx
+      && (card.effects || []).some(e => e && e.kind === "trigger" && e.trigger === "OnResolve" && e.target === "chosen");
+    if (manifTargetsCard && destZone){
+      resolveDestPlayerIdx = casterIdx;
+      resolveDestZone = destZone;
+    } else if (isManifestation && destZone && destPlayerIdxForZone !== null){
       resolveDestPlayerIdx = destPlayerIdxForZone;
       resolveDestZone = destZone;
     } else {
@@ -1987,9 +2055,8 @@
     // effecten met target "chosen": een specifieke kaart in play, of anders een
     // In Play-zone van een speler. Bij een Manifestation is de zone haar eigen
     // bestemming en dus geen doelwit.
-    ci.targetRef = (targetInfo && targetInfo.instanceId && !targetInfo.onStack && targetInfo.playerIdx !== null)
-      ? { kind: "card", playerIdx: targetInfo.playerIdx, zone: targetInfo.zone, instanceId: targetInfo.instanceId }
-      : ((!isManifestation && destZone && destPlayerIdxForZone !== null) ? { kind: "zone", playerIdx: destPlayerIdxForZone, zone: destZone } : null);
+    ci.targetRef = castTargetRef(card, targetInfo, destPlayerIdxForZone, destZone);
+    if (targetInfo && targetInfo.mode) ci.chosenMode = targetInfo.mode; else delete ci.chosenMode;
     // Bij het casten krijgt eerst de TEGENSTANDER van de caster de kans om
     // te reageren (Resolve te klikken, of zelf iets bovenop te casten).
     ci.priorityWith = otherPlayerIdx(casterIdx);
@@ -2000,8 +2067,12 @@
     logAction(`🌀 ${casterName} cast "${cardName}" → ${targetLabel}`, "cast");
     // OnPlayed: de gecaste kaart zelf, op het moment van casten (niet pas bij Resolve).
     fireOnPlayedEffects(card, casterIdx);
+    // Expressietaal Stap 7b: andere kaarten (in play, of een Burden in de hand) reageren op het spelen (OnCardPlayed).
+    engine.fireCardPlayedEffects(card, casterIdx, ci.instanceId);
     // Fase D: OnReady voor kaarten die door de Slumber-tikken van deze cast ready werden (na OnPlayed).
-    reactiveBlock(() => emitReadiedEvents(casterIdx, castReadied));
+    reactiveBlock(() => emitReadiedEvents(casterIdx, castReadied, castTicked));
+    // Hiaat 3: OnActionTaken, een keer per actie die het casten kostte.
+    engine.fireActionsTaken(casterIdx, castActions);
     saveArena();
     renderArenaBoard();
   }
@@ -2069,9 +2140,14 @@
     }
     // Waar de bronkaart nu ligt (enkel in play), voor kaart-effecten met target "self" (Stap 9b).
     const sourceRefForFx = isInPlayZone(destZoneKey) ? { playerIdx: destIdxForFx, zone: destZoneKey, instanceId: entry.instanceId } : null;
-    fireOnResolveEffects(card, casterIdxForFx, targetRefForFx, sourceRefForFx);
+    // Big bang (Hiaat 7, Temporal): tijdtellers bij het in spel komen.
+    if (card && isInPlayZone(destZoneKey) && (parseInt(card.temporal, 10) || 0) > 0){
+      entry.counters.time = parseInt(card.temporal, 10);
+      logAction(`⏳ "${cardName}" komt in spel met ${entry.counters.time} tijdteller(s) (Temporal)`, "temporal");
+    }
+    fireOnResolveEffects(card, casterIdxForFx, targetRefForFx, sourceRefForFx, entry.chosenMode || null);
     // OnEnterPlay (Stap 8): enkel als de kaart naar een in-play zone resolvet (automatische bron).
-    if (sourceRefForFx) fireEnterPlayEffects(card, destIdxForFx, sourceRefForFx);
+    if (sourceRefForFx) fireEnterPlayEffects(card, destIdxForFx, sourceRefForFx, targetRefForFx);
     // Een Burden die via END TURN op de stack kwam is nu effectief gediscard.
     if (wasDiscardTrigger) fireOnDiscardEffects(card, casterIdxForFx);
     saveArena();
@@ -2089,14 +2165,65 @@
   // Fase 5 (2026-11-30): als gast (netwerkmodus, seat p1) voert deze client de engine-acties niet zelf uit maar stuurt
   // ze als commando naar de host (mpDispatchCommand); de host valideert, past toe en zendt de nieuwe stand.
   function takeStackInflict(entryId){ if (mpDispatchCommand("takeStackInflict", [entryId])) return; engine.takeStackInflict(clientOwnedPlayerIdx(), entryId); }
-  function takeStackDamage(entryId){ if (mpDispatchCommand("takeStackDamage", [entryId])) return; engine.takeStackDamage(clientOwnedPlayerIdx(), entryId); }
-  function activateMinionAttack(playerIdx, zone, instanceId){
-    if (mpDispatchCommand("attackWithMinion", [playerIdx, zone, instanceId])) return;
-    notifyRefusal(engine.attackWithMinion(clientOwnedPlayerIdx(), playerIdx, zone, instanceId));
+  // Big bang (Hiaat 4): schade zonder type -> het doelwit kiest eerst het type.
+  function takeStackDamage(entryId, chosenType){
+    const top = arena.stack[arena.stack.length - 1];
+    if (top && top.isDamage && top.instanceId === entryId && top.damageType === "untyped" && !chosenType){
+      openArenaChoice("🎲 Schade zonder type — kies het type", ["body", "mind", "soul"].map(k => ({ key: k, label: ({ body: "🛡️ Body", mind: "🧠 Mind", soul: "👻 Soul" })[k] })), (k) => takeStackDamage(entryId, k));
+      return;
+    }
+    if (mpDispatchCommand("takeStackDamage", [entryId, chosenType || null])) return;
+    engine.takeStackDamage(clientOwnedPlayerIdx(), entryId, chosenType || null);
   }
-  function activateAbility(playerIdx, zone, instanceId, abilityIdx){
-    if (mpDispatchCommand("activateAbility", [playerIdx, zone, instanceId, abilityIdx])) return;
-    notifyRefusal(engine.activateAbility(clientOwnedPlayerIdx(), playerIdx, zone, instanceId, abilityIdx));
+  // Big bang (Hiaat 7, Flying): een Minion met Flying mag ook een kaart van de tegenstander in dezelfde soort zone kiezen.
+  function activateMinionAttack(playerIdx, zone, instanceId, targetRef){
+    if (targetRef === undefined){
+      const ci = (arena.players[playerIdx][zone] || []).find(c => c.instanceId === instanceId);
+      const card = ci ? findCard(ci.cardId) : null;
+      if (card && (card.keywords || []).includes("Flying")){
+        const opp = otherPlayerIdx(playerIdx);
+        const targets = (arena.players[opp][zone] || []);
+        if (targets.length){
+          const options = [{ key: "wizard", label: `🧙 ${escapeHtml(arena.players[opp].name)} (de Wizard, ${escapeHtml(ZONE_LABELS[zone] || zone)})` }]
+            .concat(targets.map(c => { const cc = findCard(c.cardId); return { key: c.instanceId, label: `🃏 ${escapeHtml(cc ? (cc.name || "(naamloos)") : "?")}` }; }));
+          openArenaChoice("🪽 Flying — wat val je aan?", options, (k) => activateMinionAttack(playerIdx, zone, instanceId, k === "wizard" ? null : { kind: "card", playerIdx: opp, zone: zone, instanceId: k }));
+          return;
+        }
+      }
+      targetRef = null;
+    }
+    if (mpDispatchCommand("attackWithMinion", [playerIdx, zone, instanceId, targetRef])) return;
+    notifyRefusal(engine.attackWithMinion(clientOwnedPlayerIdx(), playerIdx, zone, instanceId, targetRef));
+  }
+  // Hiaat 6: een ability met target "chosen" vraagt eerst een doelwit (een kaart in play of een In Play-zone van een speler).
+  function activateAbility(playerIdx, zone, instanceId, abilityIdx, targetRef){
+    if (targetRef === undefined){
+      const ci = (arena.players[playerIdx][zone] || []).find(c => c.instanceId === instanceId);
+      const card = ci ? findCard(ci.cardId) : null;
+      const eff = card ? listAbilityEffects(card)[abilityIdx] : null;
+      if (eff && eff.target === "chosen"){
+        const options = [];
+        arena.players.forEach((p, pi) => {
+          ["inPlayBody", "inPlayMind", "inPlaySoul"].forEach(z => {
+            options.push({ key: JSON.stringify({ kind: "zone", playerIdx: pi, zone: z }), label: `🧙 ${escapeHtml(p.name)}: ${escapeHtml(ZONE_LABELS[z] || z)} (de Wizard)` });
+            (p[z] || []).forEach(c => {
+              const cc = findCard(c.cardId);
+              options.push({ key: JSON.stringify({ kind: "card", playerIdx: pi, zone: z, instanceId: c.instanceId }), label: `🃏 ${escapeHtml(cc ? (cc.name || "(naamloos)") : "?")} (${escapeHtml(p.name)}, ${escapeHtml(ZONE_LABELS[z] || z)})` });
+            });
+          });
+        });
+        (arena.stack || []).forEach(e => {
+          const c = e.cardId ? findCard(e.cardId) : null;
+          const txt = e.isDamage ? `${e.amount} ${e.damageType}-schade` : (e.isAbility ? `ability van ${e.sourceLabel || "?"}` : (c ? (c.name || "(naamloos)") : (e.sourceLabel || "entry")));
+          options.push({ key: JSON.stringify({ kind: "stack", instanceId: e.instanceId }), label: `🌀 Stack: ${escapeHtml(txt)}` });
+        });
+        openArenaChoice("🎯 Kies een doelwit voor de ability", options, (key) => activateAbility(playerIdx, zone, instanceId, abilityIdx, JSON.parse(key)));
+        return;
+      }
+      targetRef = null;
+    }
+    if (mpDispatchCommand("activateAbility", [playerIdx, zone, instanceId, abilityIdx, targetRef])) return;
+    notifyRefusal(engine.activateAbility(clientOwnedPlayerIdx(), playerIdx, zone, instanceId, abilityIdx, targetRef));
   }
   // Direct damage vanuit de zoom-overlay van een kaart op de stack; vraagt zo nodig eerst het schadetype.
   function openStackDamageChoice(ci){
@@ -2147,6 +2274,8 @@
   // kaarten (met reshuffle indien nodig, zie drawCards) en logt dit.
   function startPlayerTurn(playerIdx){
     arena.turn = playerIdx;
+    // Hiaat 8a: "until your next turn" van deze speler is voorbij.
+    engine.expireLingering("untilYourNextTurn", playerIdx);
     const p = arena.players[playerIdx];
     const drawn = drawCards(playerIdx, 5);
     logAction(`▶️ Beurt van ${p.name} begint — ${drawn} kaart(en) getrokken`, "turn-start");
@@ -2173,10 +2302,22 @@
   // OnDiscard-effecten, vlak voor de beurtwissel. Zo kunnen directe effecten van END TURN
   // (Draw bij "whenever you rest", straks ook EndOfTurn) kaarten in de hand leggen die NIET
   // meer gediscard worden, zodat de speler ze tijdens de beurt van de tegenstander heeft.
+  // Statics (Statics-specificatie Fase A, 2026-12-02): effectieve stat = basis (counters.xStat) + statics van in-play kaarten;
+  // hand-limiet = effectieve Mind-stat + statics van type limit/handSize. Alles afgeleid, niets opgeslagen.
+  // Instelling staticEffects (Statics Fase B, besluit B6, default AAN): uit = alle statics (Fase A en B) staan stil en de
+  // arena leest de basiswaarden. Dat gaat via staticFind: een opzoekfunctie die bij uitgeschakelde statics geen kaartdata
+  // teruggeeft, zodat collectStaticSources niets verzamelt (geen aparte vlag in de pure functies nodig).
+  function staticsOn(){ ensureArenaSettings(); return !arena || !arena.settings || arena.settings.staticEffects !== false; }
+  function staticFind(cardId){ return staticsOn() ? findCard(cardId) : null; }
+  function effStat(playerIdx, key){ return effectiveStat(arena.players, playerIdx, key, staticFind); }
+  function handLimitOf(playerIdx){ return effectiveLimit(arena.players, playerIdx, "handSize", effStat(playerIdx, "mind"), staticFind); }
+
   function endPlayerTurn(playerIdx, afterDiscard){
     if (!arena || arena.turn !== playerIdx) return;
+    // Hiaat 8c (auteur): ongebruikte kostverlagingen van deze speler vervallen op het einde van zijn beurt.
+    engine.expireLingering("endOfYourTurn", playerIdx);
     const p = arena.players[playerIdx];
-    const mind = p.counters.mindStat || 0;
+    const mind = handLimitOf(playerIdx);
     if (p.hand.length > mind){
       const toDiscard = p.hand.slice(mind);
       p.hand = p.hand.slice(0, mind);
@@ -2358,6 +2499,7 @@
             ci.counters.white -= 1;
             tickedCount++;
           } else {
+            if (!engine.holdCanReady(ci)) return; // Hiaat 8d (Public Debate)
             ci.tapped = false;
             readiedCount++;
           }
@@ -2367,7 +2509,7 @@
     if (turnRedux){
       // Spite zakt naar de huidige Soul-stat, of blijft behouden als ze al
       // <= Soul-stat is.
-      const soulStat = p.counters.soulStat || 0;
+      const soulStat = effStat(playerIdx, "soul");
       const spiteBefore = p.counters.spite || 0;
       if (spiteBefore > soulStat){
         p.counters.spite = soulStat;
@@ -2380,7 +2522,8 @@
     }
     // Rest herstelt ook de actie-teller: die wordt gelijkgesteld aan de
     // Body-waarde van de wizard (p.counters.bodyStat).
-    p.counters.actions = p.counters.bodyStat || 0;
+    // Statics Fase B (B1): effectieve Body-stat + statics van type restActions (nooit onder 0).
+    p.counters.actions = effectiveRestActions(arena.players, playerIdx, staticFind);
     logAction(`😴 ${p.name} rust — ${shieldLabels[shieldKey] || shieldKey} aangevuld, acties hersteld naar ${p.counters.actions}` +
       (readiedCount || tickedCount ? ` (${readiedCount} kaart(en) ready, ${tickedCount} tijdteller(s) verwerkt)` : ""), "rest");
     saveArena();
@@ -2401,10 +2544,12 @@
     const p = arena.players[playerIdx];
     if ((p.counters.actions || 0) <= 0) return;
     // Via de gedeelde spendResources (game-mechanics.js): teller -1 en Slumber-tik, zoals casten en payCosts.
-    const { tickedCount, readiedCount, readied } = spendResources(p, 0, 1);
+    const { tickedCount, readiedCount, readied, ticked } = spendResources(p, 0, 1, engine.holdCanReady);
     logAction(`⚡ ${p.name} gebruikt een actie` + (tickedCount || readiedCount ? ` (${tickedCount} tijdteller(s) verwerkt, ${readiedCount} kaart(en) ready)` : ""), "action");
     // Fase D: OnReady voor kaarten die door deze Slumber-tik ready werden.
-    reactiveBlock(() => emitReadiedEvents(playerIdx, readied));
+    reactiveBlock(() => emitReadiedEvents(playerIdx, readied, ticked));
+    // Hiaat 3: OnActionTaken (een actie via de knop Actions).
+    engine.fireActionsTaken(playerIdx, 1);
     saveArena();
     renderArenaBoard();
   }
@@ -2447,7 +2592,9 @@
     renderArenaBoard();
   }
 
-  function buildChipContentHtml(card, inPlay){
+  function buildChipContentHtml(card, inPlay, counters){
+    // Hiaat 8d (auteur): een tijdelijk/blijvend aangepaste stat staat VET op het kaartje (gedrukte waarde in de tooltip).
+    const mods = (counters && counters.statMods) || {};
     const cfg = TYPE_CONFIG[card.type] || TYPE_CONFIG.Manifestation;
     let costTxt = "";
     if (cfg.cost) costTxt = `${card.actionCost}A` + (card.spiteCost ? ` ${card.spiteCost}S` : "");
@@ -2461,7 +2608,9 @@
         ${statDefs.map(([key, cls, label]) =>
           card[key] === "" || card[key] === null || card[key] === undefined
             ? ""
-            : `<span class="chip-stat-circle ${cls}" title="${label}">${card[key]}</span>`
+            : (mods[key]
+              ? `<span class="chip-stat-circle ${cls}" style="font-weight:900;outline:2px solid #fff;" title="${label}: ${Math.max(0, (parseInt(card[key], 10) || 0) + mods[key])} (gedrukt ${card[key]})">${Math.max(0, (parseInt(card[key], 10) || 0) + mods[key])}</span>`
+              : `<span class="chip-stat-circle ${cls}" title="${label}">${card[key]}</span>`)
         ).join("")}
       </div>
     ` : "";
@@ -2508,8 +2657,13 @@
     } else {
       wrap.setAttribute("style", `--type-color: var(${TYPE_COLOR_VAR[card.type] || "--gold"});`);
       const statusLabel = permanentStatusLabel(card, zone, ci.counters);
-      wrap.innerHTML = buildChipContentHtml(card, zoneAllowsCounters(zone))
+      wrap.innerHTML = buildChipContentHtml(card, zoneAllowsCounters(zone), ci.counters)
         + (ci.tapped ? `<span class="chip-tapped-tag">TAP</span>` : "")
+        + ((ci.counters && ci.counters.suppressed) ? `<span class="chip-status-tag" style="top:auto;bottom:2px;" title="Geen effecten of abilities (door ${escapeHtml(String(ci.counters.suppressed))})">🦎 geen effecten</span>` : "")
+        + ((ci.hold) ? `<span class="chip-status-tag" style="top:auto;bottom:14px;" title="Blijft exhausted door ${escapeHtml(String(ci.hold.label))}">🔒</span>` : "")
+        + ((ci.counters && ci.counters.time > 0) ? `<span class="chip-status-tag" style="top:auto;bottom:26px;" title="Temporal: nog ${ci.counters.time} tijdteller(s)">⏳${ci.counters.time}</span>` : "")
+        + (ci.token ? `<span class="chip-status-tag" style="top:auto;bottom:38px;" title="Token">🪙</span>` : "")
+        + (ci.chosenMode ? `<span class="chip-status-tag" style="top:auto;bottom:50px;" title="Gekozen modus">${escapeHtml(String(ci.chosenMode))}</span>` : "")
         + (statusLabel ? `<span class="chip-status-tag" title="${statusLabel} — volgende schade doodt deze kaart">${statusLabel}</span>` : "")
         + buildCounterBadgesHtml(ci, zone);
       wrap.addEventListener("mouseenter", () => showArenaPreview(wrap, card));
@@ -2574,7 +2728,10 @@
     if (!arena || !arena.settings || !arena.settings.hideOpponentHand) return false;
     if (soloMode || !mySeat) return false;
     const myIdx = mySeat === "p1" ? 1 : 0;
-    return playerIdx !== myIdx;
+    if (playerIdx === myIdx) return false;
+    // Statics Fase B (B5): een onthulde hand (rule/handRevealed) is voor elke speler zichtbaar.
+    if (handRevealInfo(arena.players, playerIdx, staticFind).revealed) return false;
+    return true;
   }
 
   // Toont enkel het aantal kaarten in de hand, als rugkantjes zonder enige
@@ -2872,9 +3029,11 @@
   // verschijnt — de instellingen zelf zijn wel gedeeld/globaal (arena.
   // settings), niet per speler. ----
   let arenaSettingsMenuOpenFor = null; // null | 0 | 1
+  let arenaSettingsScrollTop = 0; // scrollpositie van het tandwiel-menu, bewaard over her-renders
 
   function toggleArenaSettingsMenu(playerIdx){
     arenaSettingsMenuOpenFor = (arenaSettingsMenuOpenFor === playerIdx) ? null : playerIdx;
+    arenaSettingsScrollTop = 0;
     renderArenaBoard();
   }
 
@@ -2902,7 +3061,9 @@
         <label><input type="checkbox" id="setting-reactiveeffects" ${s.reactiveEffects ? "checked" : ""}> Reactieve triggers — OnExhausted, OnReady, OnDamaged (permanent door een effect) en OnBanish (uit elke zone) van de kaart zelf afvuren; niet bij handmatige knoppen, en niet voor gebeurtenissen die door een reactief effect zelf veroorzaakt worden</label>
         <label><input type="checkbox" id="setting-consulteffects" ${s.consultEffects ? "checked" : ""}> Consult — kaarten bekijken en kiezen uit deck/hand/discard/banished (effecten en handmatige 🔍-knoppen); een Consult wacht op de stack tot de speler kiest</label>
         <label><input type="checkbox" id="setting-abilityeffects" ${s.abilityEffects ? "checked" : ""}> Abilities — activated abilities (geen Attack) van kaarten in play activeren via een knop in de zoom-view (gaat op de stack)</label>
+        <label><input type="checkbox" id="setting-shieldeffects" ${s.shieldEffects ? "checked" : ""}> Schild — schade aan een Wizard gaat eerst op het schild van dat type (schild zakt met de schade), enkel de rest banisht kaarten; uit = alles banisht, schild manueel verrekenen</label>
         <label><input type="checkbox" id="setting-inflicteffects" ${s.inflictEffects ? "checked" : ""}> Inflict-effecten — de actie Inflict (Burden in de discard van het slachtoffer, via de stack) automatisch uitvoeren</label>
+        <label><input type="checkbox" id="setting-staticeffects" ${s.staticEffects !== false ? "checked" : ""}> Statics — passieve effecten van kaarten in play (stat- en hand-limiet-bonussen, extra/minder Actions na rust, onthulde hand); uit = basiswaarden</label>
         <div class="settings-hint">Uit = die controle/knop staat helemaal stil — handig om heel gericht één ding tegelijk te testen. De face-down instelling geldt enkel in netwerkmodus (verbonden met een tegenstander); in solo-test zie je sowieso altijd beide handen.</div>
       </div>
     `;
@@ -2951,20 +3112,38 @@
       }
 
       function wizardStatRowHtml([key, label]){
+        // Besluit 4: de EFFECTIEVE waarde staat in het veld (gewoon "6"), vet + groen als hoger dan de basis, vet + rood als lager.
+        // De knoppen en het typen wijzigen de BASIS (zie de change-handler: getypte waarde min de static-delta).
+        const info = statDisplayInfo(arena.players, playerIdx, key.replace(/Stat$/, ""), staticFind);
+        // Hiaat 8d (auteur): een tijdelijk gewijzigde stat (Shrinking Ray, Newt) staat VET.
+        const statKeyShort = key.replace(/Stat$/, "");
+        const temps = engine.lingeringList().filter(l => l.kind === "statTemp" && !l.targetInstanceId && l.targetIdx === playerIdx && l.applied && l.applied[statKeyShort]);
+        const cls = (info.direction === "up" ? " stat-up" : (info.direction === "down" ? " stat-down" : "")) + (temps.length ? " stat-temp" : "");
+        const src = info.direction === "none" ? "" : sumStatics(arena.players, playerIdx, "stat", key.replace(/Stat$/, ""), staticFind).sources.map(s => `${s.cardName} ${s.value > 0 ? "+" : ""}${s.value}`).join(", ");
+        const tempTxt = temps.map(l => `${l.label} ${l.applied[statKeyShort] > 0 ? "+" : ""}${l.applied[statKeyShort]} (${DURATION_LABELS[l.until] || l.until})`).join(", ");
+        const tip = (info.direction === "none" && !temps.length) ? "" : ` title="Basis ${info.base}${src ? " — " + src.replace(/"/g, "&quot;") : ""}${tempTxt ? " — tijdelijk: " + tempTxt.replace(/"/g, "&quot;") : ""}"`;
         return `
           <div class="counter-box wizardstat-box" data-key="${key}">
             <span class="c-label">${label}</span>
             <button type="button" class="c-minus">−</button>
-            <input type="number" class="c-value" value="${p.counters[key] || 0}" min="0">
+            <input type="number" class="c-value${cls}"${tip} value="${info.effective}" min="0">
             <button type="button" class="c-plus">+</button>
           </div>
         `;
       }
+      // Hiaat 8b (auteur): actieve buffs (aanhoudende effecten) van deze speler, met een overzicht bij mouseover.
+      const buffs = engine.lingeringFor(playerIdx);
+      const esc = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      const buffsHtml = buffs.length ? `
+          <div class="buffs-badge" tabindex="0" title="${esc(buffs.map(b => b.label + ": " + b.text).join("\n"))}">✨ ${buffs.length} actief
+            <div class="buffs-pop"><div class="bp-title">Actieve buffs</div>${buffs.map(b => `<div class="bp-row"><b>${esc(b.label)}</b> — ${esc(b.text)}</div>`).join("")}</div>
+          </div>` : "";
       const wizardStatsHtml = `
         <div class="p-wizard-stats">
           ${wizardStatRowHtml(["bodyStat", "Body"])}
           ${wizardStatRowHtml(["mindStat", "Mind"])}
           ${wizardStatRowHtml(["soulStat", "Soul"])}
+          ${buffsHtml}
         </div>
       `;
 
@@ -3052,7 +3231,16 @@
         const key = box.dataset.key;
         box.querySelector(".c-minus").addEventListener("click", () => adjustCounter(playerIdx, key, -1));
         box.querySelector(".c-plus").addEventListener("click", () => adjustCounter(playerIdx, key, 1));
-        box.querySelector(".c-value").addEventListener("change", (e) => setCounter(playerIdx, key, e.target.value));
+        box.querySelector(".c-value").addEventListener("change", (e) => {
+          let v = e.target.value;
+          if (box.classList.contains("wizardstat-box")){
+            // Het veld toont de effectieve waarde: de getypte waarde terugrekenen naar de basis (statics blijven erbovenop).
+            const info = statDisplayInfo(arena.players, playerIdx, key.replace(/Stat$/, ""), staticFind);
+            const typed = parseInt(v, 10);
+            if (Number.isFinite(typed)) v = Math.max(0, typed - (info.effective - info.base));
+          }
+          setCounter(playerIdx, key, v);
+        });
         if (key === "actions"){
           box.querySelector(".c-icon").addEventListener("click", () => spendAction(playerIdx));
           box.querySelector(".c-label").addEventListener("click", () => spendAction(playerIdx));
@@ -3082,6 +3270,26 @@
       const settingsPopoverEl = section.querySelector("#arena-settings-popover");
       if (settingsPopoverEl){
         settingsPopoverEl.addEventListener("click", (e) => e.stopPropagation());
+        // Scrollbar: de hoogte volgt de ruimte in het venster (onder het menu, of erboven als daar meer plek is) en de
+        // scrollpositie blijft behouden wanneer een vinkje het bord opnieuw tekent. Na een frame, want de sectie is hier
+        // nog niet per se aan de pagina gehangen.
+        settingsPopoverEl.addEventListener("scroll", () => { arenaSettingsScrollTop = settingsPopoverEl.scrollTop; });
+        requestAnimationFrame(() => {
+          if (!settingsPopoverEl.isConnected || !settingsPopoverEl.parentElement) return;
+          const col = settingsPopoverEl.parentElement.getBoundingClientRect();
+          const below = window.innerHeight - col.bottom - 16;
+          const above = col.top - 16;
+          if (below < 220 && above > below){
+            settingsPopoverEl.style.top = "auto";
+            settingsPopoverEl.style.bottom = "100%";
+            settingsPopoverEl.style.marginTop = "0";
+            settingsPopoverEl.style.marginBottom = "5px";
+            settingsPopoverEl.style.maxHeight = Math.max(160, above) + "px";
+          } else {
+            settingsPopoverEl.style.maxHeight = Math.max(160, below) + "px";
+          }
+          settingsPopoverEl.scrollTop = arenaSettingsScrollTop;
+        });
         settingsPopoverEl.querySelector("#setting-autopay").addEventListener("change", (e) => {
           ensureArenaSettings();
           arena.settings.autoPayCost = e.target.checked;
@@ -3142,6 +3350,12 @@
           saveArena();
           renderArenaBoard();
         });
+        settingsPopoverEl.querySelector("#setting-shieldeffects").addEventListener("change", (e) => {
+          ensureArenaSettings();
+          arena.settings.shieldEffects = e.target.checked;
+          saveArena();
+          renderArenaBoard();
+        });
         settingsPopoverEl.querySelector("#setting-inflicteffects").addEventListener("change", (e) => {
           ensureArenaSettings();
           arena.settings.inflictEffects = e.target.checked;
@@ -3190,6 +3404,12 @@
           saveArena();
           renderArenaBoard();
         });
+        settingsPopoverEl.querySelector("#setting-staticeffects").addEventListener("change", (e) => {
+          ensureArenaSettings();
+          arena.settings.staticEffects = e.target.checked;
+          saveArena();
+          renderArenaBoard();
+        });
         settingsPopoverEl.querySelector("#setting-hideopphand").addEventListener("change", (e) => {
           ensureArenaSettings();
           arena.settings.hideOpponentHand = e.target.checked;
@@ -3234,7 +3454,7 @@
         // Mind-stat van deze speler (zie endPlayerTurn). Herschik kaarten
         // in de hand (slepen binnen dezelfde strook) om dit aan te passen.
         // Enkel zinvol op een zichtbare (niet face-down) hand.
-        const mindKeep = p.counters.mindStat || 0;
+        const mindKeep = handLimitOf(playerIdx);
         const handChips = section.querySelectorAll('.zone-cards[data-zone="hand"] .arena-chip');
         handChips.forEach((el, i) => {
           const keep = i < mindKeep;
@@ -3278,6 +3498,11 @@
     const targetName = target ? target.name : "?";
     const sourceTxt = (entry.sourceLabel || (caster ? caster.name : "?")) + " → " + targetName;
     const amount = Math.max(0, parseInt(entry.amount, 10) || 0);
+    // Schild-specificatie (2026-12-05): toon vooraf hoeveel het schild opvangt.
+    const shieldOn = !!(arena.settings && arena.settings.shieldEffects);
+    const shieldKey = { body: "bodyShield", mind: "mindShield", soul: "soulShield" }[type];
+    const shieldNow = (shieldOn && target && target.counters && shieldKey) ? Math.max(0, parseInt(target.counters[shieldKey], 10) || 0) : 0;
+    const absorbs = Math.min(shieldNow, amount);
 
     const box = document.createElement("div");
     box.className = "stack-damage-box";
@@ -3285,13 +3510,14 @@
     box.innerHTML = `
       <div class="stack-damage-head">💥 ${DAMAGE_TYPE_ICONS[type] || ""} ${escapeHtml(label)} damage</div>
       <div class="stack-damage-source" title="${escapeHtml(sourceTxt)}">${escapeHtml(sourceTxt)}</div>
-      <div class="counter-box stack-damage-x" title="Pas X aan om schild/offers/prevent manueel te verrekenen">
+      <div class="counter-box stack-damage-x" title="${shieldOn ? "Pas X aan om offers/prevent manueel te verrekenen; het schild gaat automatisch" : "Pas X aan om schild/offers/prevent manueel te verrekenen"}">
         <span class="c-label">X</span>
         <button type="button" class="c-minus">−</button>
         <input type="number" class="c-value" value="${amount}" min="0">
         <button type="button" class="c-plus">+</button>
       </div>
       ${(entry.baseAmount !== undefined && entry.baseAmount !== amount) ? `<div class="stack-damage-orig">oorspronkelijk ${escapeHtml(String(entry.baseAmount))}</div>` : ""}
+      ${absorbs > 0 ? `<div class="stack-damage-orig">🛡️ schild vangt ${absorbs} op, ${amount - absorbs} banisht</div>` : ""}
     `;
     box.querySelector(".c-minus").addEventListener("click", () => setStackDamageAmount(entry.instanceId, amount - 1));
     box.querySelector(".c-plus").addEventListener("click", () => setStackDamageAmount(entry.instanceId, amount + 1));
@@ -3628,7 +3854,7 @@
       return out;
     }
     const card = findCard(ci.cardId);
-    const dmgEffects = card ? getEffectiveEffects(card).filter(e => e.kind === "trigger" && (e.trigger === "OnResolve" || (ci.isDiscardTrigger && e.trigger === "OnDiscard")) && e.action === "Damage" && e.value > 0) : [];
+    const dmgEffects = card ? getEffectiveEffects(card).filter(e => e.kind === "trigger" && (e.trigger === "OnResolve" || (ci.isDiscardTrigger && e.trigger === "OnDiscard")) && e.action === "Damage" && (e.value > 0 || (e.valueExpr !== undefined && EXPR_SUPPORT.valueExprActions.includes("Damage")))) : [];
     const ref = ci.targetRef;
     if (ref && arena.players[ref.playerIdx]){
       if (ref.kind === "card"){
@@ -4272,9 +4498,9 @@
   // Host: commando's die een gast mag sturen (de engine valideert met de seat van de gast, speler 1).
   const MP_COMMANDS = {
     takeStackInflict: (a, g) => engine.takeStackInflict(a, g[0]),
-    takeStackDamage: (a, g) => engine.takeStackDamage(a, g[0]),
-    attackWithMinion: (a, g) => engine.attackWithMinion(a, g[0], g[1], g[2]),
-    activateAbility: (a, g) => engine.activateAbility(a, g[0], g[1], g[2], g[3]),
+    takeStackDamage: (a, g) => engine.takeStackDamage(a, g[0], g[1] || null),
+    attackWithMinion: (a, g) => engine.attackWithMinion(a, g[0], g[1], g[2], g[3] || null),
+    activateAbility: (a, g) => engine.activateAbility(a, g[0], g[1], g[2], g[3], g[4] || null),
     resolveConsult: (a, g) => engine.resolveConsult(a, g[0], g[1]),
     cancelConsult: (a, g) => engine.cancelConsult(a, g[0]),
     // Fase 5b: de UI-laag van arena.html. Ze draaien op de host met mpActingAs = seat van de gast (clientOwnedPlayerIdx()),

@@ -405,14 +405,14 @@
 
     <div id="login-form-fields">
       <label for="login-username">Naam</label>
-      <input type="text" id="login-username" placeholder="Je naam (vrij te kiezen)" autocomplete="off">
+      <input type="text" id="login-username" placeholder="Je accountnaam" autocomplete="username">
       <label for="login-password">Wachtwoord</label>
-      <input type="password" id="login-password" placeholder="Wachtwoord voor de Drive-sync" autocomplete="off">
+      <input type="password" id="login-password" placeholder="Je wachtwoord" autocomplete="current-password">
       <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin:10px 0 0; cursor:pointer;">
-        <input type="checkbox" id="login-remember" style="width:18px;height:18px;"> Wachtwoord onthouden op dit toestel
+        <input type="checkbox" id="login-remember" style="width:18px;height:18px;"> Ingelogd blijven op dit toestel
       </label>
       <button class="btn primary block" id="btn-login" style="margin-top:14px;">Inloggen</button>
-      <a href="#" id="btn-login-forget" style="display:none; font-size:12px; color:var(--ink-dim); margin-top:10px;">Onthouden wachtwoord vergeten</a>
+      <a href="#" id="btn-login-forget" style="display:none; font-size:12px; color:var(--ink-dim); margin-top:10px;">Uitloggen op dit apparaat</a>
     </div>
 
     <div id="login-status"></div>
@@ -1444,14 +1444,12 @@
     if (!file) return;
     const card = findCard(currentId);
     if (!card) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      card.image = reader.result;
+    prepareCardImage(file, (dataUrl) => {
+      card.image = dataUrl;
       $("img-preview-thumb").style.backgroundImage = `url(${card.image})`;
       renderEditorPreview(card);
       autosave();
-    };
-    reader.readAsDataURL(file);
+    });
     e.target.value = "";
   });
   $("btn-remove-image").addEventListener("click", () => {
@@ -1767,7 +1765,7 @@
       lastEditedAt: Date.now()
     });
     try {
-      const res = await fetch(DriveAuth.driveUrl(drivePassword), { method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify(payload) });
+      const res = await DriveAuth.postSave(drivePassword, payload);
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error){ setSyncStatus("⚠ Wegschrijven mislukt" + (data.error ? ": " + data.error : "")); return; }
       collection = merged;
@@ -1806,7 +1804,7 @@
     setSyncStatus("Bezig met wegschrijven naar Drive…");
     const payload = Object.assign({}, driveUnknownFields, { collection, currentId, customSubtypes, lastEditedBy: driveUsername || "(naamloos)", lastEditedAt: Date.now() });
     try {
-      const res = await fetch(DriveAuth.driveUrl(drivePassword), { method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify(payload) });
+      const res = await DriveAuth.postSave(drivePassword, payload);
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error){ setSyncStatus("⚠ Wegschrijven mislukt" + (data.error ? ": " + data.error : "")); return; }
       driveLastEditedBy = payload.lastEditedBy;
