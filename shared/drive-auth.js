@@ -20,9 +20,9 @@
          <p class="login-sub">Log in om verder te gaan.</p>
          <div id="login-form-fields">
            <label for="login-username">Naam</label>
-           <input type="text" id="login-username" placeholder="Je naam (vrij te kiezen)" autocomplete="off">
+           <input type="text" id="login-username" placeholder="Je accountnaam" autocomplete="username">
            <label for="login-password">Wachtwoord</label>
-           <input type="password" id="login-password" placeholder="Wachtwoord voor de Drive-sync" autocomplete="off">
+           <input type="password" id="login-password" placeholder="Je wachtwoord" autocomplete="current-password">
            <button class="btn primary" id="btn-login">Inloggen</button>
          </div>
          <div id="login-status"></div>
@@ -82,11 +82,13 @@ const DriveAuth = (function(){
 
   const DRIVE_BASE_URL = "https://script.google.com/macros/s/AKfycbz3_l8mNJq1swh5xhGFHs0JjyxEi7xb4G5MorAuICCKZmlZcKSWhSxPEgtt_YFhK3fC4A/exec";
   const DRIVE_USERNAME_KEY = "wizards_card_builder_drive_username_v1";
-  // Onthouden wachtwoord, opt-in via de checkbox — bewust in localStorage
-  // (niet sessionStorage) zodat het een browserherstart overleeft. Dit is
-  // enkel bedoeld voor persoonlijke/test-apparaten: het wachtwoord staat in
-  // leesbare vorm lokaal opgeslagen.
-  const REMEMBER_KEY = "wizards_card_builder_drive_remember_v1";
+  // Onthouden login (opt-out via de checkbox), in localStorage zodat het een
+  // browserherstart overleeft. Sinds login v2 (2026-12-04) staat hier enkel
+  // nog het SESSIETOKEN (30 dagen geldig, server kan het intrekken), nooit
+  // het wachtwoord. De oude v1-sleutel met het leesbare wachtwoord wordt bij
+  // het laden van deze module verwijderd.
+  const REMEMBER_KEY = "wizards_card_builder_drive_remember_v2";
+  try { localStorage.removeItem("wizards_card_builder_drive_remember_v1"); } catch (e) { /* ignore */ }
   // Gedeelde sessie tussen shell en lazy-geladen module-iframes (zelfde
   // origin vereist — dus via een lokale server draaien, niet file://).
   const SESSION_KEY = "wizards_shared_drive_session_v1";
@@ -97,8 +99,43 @@ const DriveAuth = (function(){
   // (de shell geeft ze via window.parent door aan de iframes).
   let memSession = null;
 
-  function driveUrl(password){
-    return DRIVE_BASE_URL + "?key=" + encodeURIComponent(password);
+  // ---------- API (login v2, 2026-12-04) ----------
+  // Alles gaat als POST met { action, ... } in de body; nooit nog iets in de URL.
+  // text/plain houdt het een "simple request" (geen CORS-preflight, die Apps
+  // Script niet ondersteunt). Overal waar hieronder "token" staat, bewaren de
+  // modules dat (om historische redenen) in hun variabele drivePassword en in
+  // session.password: dat is dus het sessietoken, NIET het wachtwoord.
+  function apiCall(action, fields){
+    return fetch(DRIVE_BASE_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(Object.assign({ action: action }, fields || {}))
+    });
+  }
+
+  // Naam + wachtwoord -> { token, name }. Gooit een fout met .driveError
+  // ("unauthorized", "locked", ...) als het niet lukt.
+  async function login(name, password){
+    const res = await apiCall("login", { user: name, password: password });
+    const data = await res.json();
+    if (data.error || !data.token){
+      const err = new Error(data.error || "login mislukt");
+      err.driveError = data.error || "login mislukt";
+      throw err;
+    }
+    return { token: data.token, name: data.name || name };
+  }
+
+  // Schrijft de volledige dataset weg. Geeft de fetch-Response terug, zodat de
+  // bestaande aanroepers (res.ok, res.json()) ongewijzigd blijven werken.
+  function postSave(token, payload){
+    return apiCall("save", { token: token, data: payload });
+  }
+
+  function logout(token){
+    clearRemembered();
+    clearSession();
+    if (token) apiCall("logout", { token: token }).catch(function(){ /* best effort */ });
   }
 
   function formatLastEdit(by, at){
@@ -109,8 +146,8 @@ const DriveAuth = (function(){
 
   // Eén GET-call die de volledige dataset ophaalt en meteen als login dient
   // (zelfde gedrag als de bestaande Arena-app).
-  async function fetchFullSync(password){
-    const res = await fetch(driveUrl(password), { method: "GET" });
+  async function fetchFullSync(token){
+    const res = await apiCall("get", { token: token });
     const data = await res.json();
     if (data.error){
       const err = new Error(data.error);
@@ -172,9 +209,9 @@ const DriveAuth = (function(){
     try { sessionStorage.removeItem(CREDS_KEY); } catch (e) { /* ignore */ }
   }
 
-  function saveRemembered(username, password){
+  function saveRemembered(username, token){
     try {
-      localStorage.setItem(REMEMBER_KEY, JSON.stringify({ username, password }));
+      localStorage.setItem(REMEMBER_KEY, JSON.stringify({ username, token }));
     } catch (e) { /* ignore */ }
   }
 
@@ -183,8 +220,8 @@ const DriveAuth = (function(){
       const raw = localStorage.getItem(REMEMBER_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
-      if (!parsed || !parsed.password) return null;
-      return parsed;
+      if (!parsed || !parsed.token) return null;
+      return { username: parsed.username, password: parsed.token }; // password = token, zie apiCall
     } catch (e) {
       return null;
     }
@@ -271,29 +308,42 @@ const DriveAuth = (function(){
     if (btnForget){
       btnForget.addEventListener("click", function(e){
         e.preventDefault();
+        // Token ook op de server ongeldig maken (best effort), niet enkel lokaal vergeten.
+        const remembered = loadRemembered();
         clearRemembered();
+        if (remembered && remembered.password) apiCall("logout", { token: remembered.password }).catch(function(){});
         if (passInput) passInput.value = "";
         if (rememberBox) rememberBox.checked = false;
         refreshForgetLink();
         const statusEl = document.getElementById("login-status");
-        if (statusEl){ statusEl.textContent = "Onthouden wachtwoord op dit apparaat vergeten."; statusEl.className = ""; }
+        if (statusEl){ statusEl.textContent = "Onthouden login op dit apparaat vergeten."; statusEl.className = ""; }
       });
     }
 
-    async function attemptLogin(silent){
+    // storedToken: een token uit deze tabsessie of "onthouden" (stil inloggen);
+    // zonder storedToken wordt eerst met naam + wachtwoord een token gevraagd.
+    async function attemptLogin(silent, storedToken){
       const statusEl = document.getElementById("login-status");
-      const name = (nameInput && nameInput.value.trim()) || "";
-      const pass = (passInput && passInput.value) || "";
+      let name = (nameInput && nameInput.value.trim()) || "";
+      const typed = (passInput && passInput.value) || "";
 
-      if (!pass){
-        if (statusEl){ statusEl.textContent = "Vul een wachtwoord in."; statusEl.className = "err"; }
+      if (!storedToken && (!name || !typed)){
+        if (statusEl){ statusEl.textContent = "Vul je naam en wachtwoord in."; statusEl.className = "err"; }
         return;
       }
 
-      if (statusEl){ statusEl.textContent = silent ? "Automatisch inloggen met onthouden wachtwoord…" : "Bezig met inloggen…"; statusEl.className = ""; }
+      if (statusEl){ statusEl.textContent = silent ? "Automatisch inloggen…" : "Bezig met inloggen…"; statusEl.className = ""; }
       if (btnLogin) btnLogin.disabled = true;
 
       try {
+        let pass = storedToken; // vanaf hier: het sessietoken (zie apiCall)
+        if (!pass){
+          const acc = await login(name, typed);
+          pass = acc.token;
+          name = acc.name;
+          if (nameInput) nameInput.value = name;
+        }
+        if (passInput) passInput.value = "";
         const data = await fetchFullSync(pass);
 
         saveSession(name, pass, data);
@@ -326,15 +376,27 @@ const DriveAuth = (function(){
         // de statusbalk, dus meteen doorgaan.
         const overlay = document.getElementById("login-overlay");
         if (overlay) overlay.classList.add("hidden");
-        onSuccess(data, { username: name, password: pass });
+        // Fout in de host (render/normalize) mag het login-scherm niet terugbrengen:
+        // de login zelf is geslaagd. Toon de fout in de statusbalk en in de console.
+        try {
+          onSuccess(data, { username: name, password: pass });
+        } catch (hostErr){
+          console.error("onSuccess faalde na geslaagde login:", hostErr);
+          setDriveStatus("⚠ Ingelogd, maar de data kon niet getoond worden: " + (hostErr && hostErr.message || hostErr), "err");
+        }
       } catch (err){
         const statusEl2 = document.getElementById("login-status");
         if (err && err.driveError){
           if (statusEl2){
-            statusEl2.textContent = err.driveError === "unauthorized" ? "Wachtwoord onjuist. Probeer opnieuw." : "Inloggen mislukt: " + err.driveError;
+            const MSG = {
+              unauthorized: "Naam of wachtwoord onjuist. Probeer opnieuw.",
+              locked: "Te veel foute pogingen voor deze naam. Probeer het binnen 10 minuten opnieuw.",
+              expired: "Je sessie is verlopen. Log opnieuw in."
+            };
+            statusEl2.textContent = MSG[err.driveError] || ("Inloggen mislukt: " + err.driveError);
             statusEl2.className = "err";
           }
-          // Onthouden wachtwoord bleek niet (meer) geldig — niet blijven
+          // Onthouden token bleek niet (meer) geldig — niet blijven
           // proberen, gewoon terugvallen op het normale, lege formulier.
           if (silent){
             clearRemembered();
@@ -363,18 +425,18 @@ const DriveAuth = (function(){
     // Standaard onthouden (opt-out): de checkbox staat standaard aan.
     if (rememberBox && !loadRemembered()) rememberBox.checked = true;
 
-    // Voorkeur: wachtwoord van deze tabsessie (shell), anders het onthouden wachtwoord.
+    // Voorkeur: token van deze tabsessie (shell), anders het onthouden token.
+    // Het token komt nooit in het wachtwoordveld.
     const creds = loadSessionCreds() || loadRemembered();
     if (creds){
       if (nameInput && creds.username) nameInput.value = creds.username;
-      if (passInput) passInput.value = creds.password;
       if (rememberBox && loadRemembered()) rememberBox.checked = true;
       // In een iframe: formulier niet eens tonen terwijl we stil inloggen.
       if (window.self !== window.top){
         const ov = document.getElementById("login-overlay");
         if (ov) ov.classList.add("hidden");
       }
-      attemptLogin(true);
+      attemptLogin(true, creds.password);
     }
   }
 
@@ -437,7 +499,9 @@ const DriveAuth = (function(){
 
   return {
     DRIVE_BASE_URL,
-    driveUrl,
+    login,
+    logout,
+    postSave,
     formatLastEdit,
     fetchFullSync,
     saveSession,

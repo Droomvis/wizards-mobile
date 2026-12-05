@@ -446,11 +446,7 @@ const HatAvatar = (function () {
     const fresh = await DriveAuth.fetchFullSync(password);
     const hats = Object.assign({}, fresh.hats || {}, { [username]: cfg });
     const payload = Object.assign({}, fresh, { hats });
-    const res = await fetch(DriveAuth.driveUrl(password), {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(payload)
-    });
+    const res = await DriveAuth.postSave(password, payload);
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data.error) {
       throw new Error((data && data.error) || "Wegschrijven mislukt");

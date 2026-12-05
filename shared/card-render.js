@@ -160,3 +160,32 @@ function showCardPreview(triggerEl, card){
 function hideCardPreview(){
   if (cardPreviewEl) cardPreviewEl.style.display = "none";
 }
+
+/* prepareCardImage (Claude, 2026-12-04): verkleint een geüploade kaartafbeelding
+   vóór ze als data-URI in de kaart komt, zodat de database niet opnieuw opzwelt
+   tussen twee runs van afbeeldingen-migratie.js. Langste zijde max 1000 px, JPEG
+   0.85. Een kleine PNG (< 400 kB, mogelijk transparant) en een GIF blijven
+   ongewijzigd. Gebruikt door cardbuilder.html en Wizards_Mobile.html. */
+function prepareCardImage(file, cb){
+  const MAX_SIDE = 1000, QUALITY = 0.85, KEEP_PNG_UNDER = 400 * 1024;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const dataUrl = reader.result;
+    if (file.type === "image/gif" || (file.type === "image/png" && file.size < KEEP_PNG_UNDER)) { cb(dataUrl); return; }
+    const img = new Image();
+    img.onload = () => {
+      const ratio = Math.min(MAX_SIDE / img.width, MAX_SIDE / img.height, 1);
+      const w = Math.max(1, Math.round(img.width * ratio)), h = Math.max(1, Math.round(img.height * ratio));
+      const canvas = document.createElement("canvas");
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, w, h); // transparantie -> wit i.p.v. zwart
+      ctx.drawImage(img, 0, 0, w, h);
+      const out = canvas.toDataURL("image/jpeg", QUALITY);
+      cb(out.length < dataUrl.length ? out : dataUrl);
+    };
+    img.onerror = () => cb(dataUrl);
+    img.src = dataUrl;
+  };
+  reader.readAsDataURL(file);
+}

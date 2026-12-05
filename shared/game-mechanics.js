@@ -41,6 +41,32 @@
 // state: { settings, stack, turn, players } — de relevante slices van arena.
 // card: de al opgezochte kaart-data (bv. via findCard(ci.cardId) in
 // arena.html), niet de card-instance zelf.
+// ---- Kostverlaging (Hiaat 8c, 2026-12-05) ----------------------------------
+// Aanhoudende items { kind:"costReduction", ownerIdx, reduceCost:"spite"|"action", amount, filter:{type, subtype} } in
+// arena.lingering: de VOLGENDE kaart van die speler die aan het filter voldoet kost amount minder (nooit onder 0).
+// Type "Spell" = Incantation of Hex. Geeft { action, spite, used:[items] } (muteert niets).
+function costReductionMatches(card, filter){
+  const f = filter || {};
+  // Auteur 2026-12-05: "spell" = alle speelbare kaarten (de types die bij het casten een kost betalen, castPaysCost).
+  if (f.type === "Spell"){
+    if (!card || !castPaysCost(card)) return false;
+    return matchesConsultFilter(card, { type: "", subtype: f.subtype });
+  }
+  return matchesConsultFilter(card, f);
+}
+function effectiveCastCost(card, casterIdx, lingering){
+  let action = Math.max(0, parseInt(card && card.actionCost, 10) || 0);
+  let spite = Math.max(0, parseInt(card && card.spiteCost, 10) || 0);
+  const used = [];
+  (Array.isArray(lingering) ? lingering : []).forEach(l => {
+    if (!l || l.kind !== "costReduction" || l.ownerIdx !== casterIdx || !costReductionMatches(card, l.filter)) return;
+    const n = Math.max(0, parseInt(l.amount, 10) || 0);
+    if (l.reduceCost === "action") action = Math.max(0, action - n); else spite = Math.max(0, spite - n);
+    used.push(l);
+  });
+  return { action, spite, used };
+}
+
 function checkCastLegality(state, casterIdx, card){
   const { settings, stack, turn, players } = state;
   if (!settings || !settings.enforceCastLegality) return { ok: true };
@@ -67,7 +93,9 @@ function checkCastLegality(state, casterIdx, card){
   }
 
   if (castPaysCost(card)){
-    const afford = checkAffordable(players[casterIdx], parseInt(card.actionCost, 10) || 0, parseInt(card.spiteCost, 10) || 0);
+    // Hiaat 8c: met de kostverlagingen van deze speler (state.lingering).
+    const cost = effectiveCastCost(card, casterIdx, state.lingering);
+    const afford = checkAffordable(players[casterIdx], cost.action, cost.spite);
     if (!afford.ok) return afford;
   }
 
@@ -89,24 +117,34 @@ function checkCastLegality(state, casterIdx, card){
 // in-place (zelfde gedrag als voorheen), en geeft enkel het aantal
 // afgetikte/geready'de kaarten terug, en (Stap 9a, voor OnReady in Fase D) in
 // `readied` WELKE kaarten ready werden: [{ ci, zone }] in verwerkingsvolgorde.
-function tickSlumberOnce(player){
+// canReady (optioneel, Hiaat 8d): (ci) => false houdt de kaart exhausted (Public Debate); de witte teller tikt wel af.
+function tickSlumberOnce(player, canReady){
   let tickedCount = 0, readiedCount = 0;
-  const readied = [];
+  const readied = [], ticked = [];
   ["inPlayBody", "inPlayMind", "inPlaySoul"].forEach(zone => {
     player[zone].forEach(ci => {
+      // Big bang (Hiaat 7, Temporal): elke actie haalt een tijdteller van een Temporal-kaart (ook als ze ready is); op 0
+      // moet ze naar de discard (expired: de engine verplaatst ze, emitReadiedEvents).
+      if (ci.counters && (ci.counters.time || 0) > 0){
+        ci.counters.time -= 1;
+        ticked.push({ ci, zone, time: true, expired: ci.counters.time === 0 });
+      }
       if (!ci.tapped) return;
       if (!ci.counters) ci.counters = freshCounters();
       if ((ci.counters.white || 0) > 0){
         ci.counters.white -= 1;
         tickedCount++;
+        // Big bang (Hiaat 3): welke kaarten een tijdteller verloren, voor OnTimeCounterRemoved.
+        ticked.push({ ci, zone });
       } else {
+        if (canReady && !canReady(ci)) return;
         ci.tapped = false;
         readiedCount++;
         readied.push({ ci, zone });
       }
     });
   });
-  return { tickedCount, readiedCount, readied };
+  return { tickedCount, readiedCount, readied, ticked };
 }
 
 // ---- setTappedState (Effecten-specificatie Stap 9a) -------------------------
@@ -168,7 +206,7 @@ function resolveCardTargetRef(effect, ctx){
     return { ref: { playerIdx: s.playerIdx, zone: s.zone, instanceId: s.instanceId }, reason: "" };
   }
   if (target === "chosen"){
-    if (ctx.trigger && ctx.trigger !== "OnResolve") return { ref: null, reason: "target \"chosen\" werkt enkel bij OnResolve" };
+    if (ctx.trigger && !ctx.mass && !["OnResolve", "OnEnterPlay"].includes(ctx.trigger)) return { ref: null, reason: "target \"chosen\" werkt enkel bij OnResolve" };
     const t = ctx.targetRef;
     if (!t) return { ref: null, reason: "geen doelwit gekozen bij het casten (sleep de spell op een kaart in play)" };
     if (t.kind !== "card" || !valid(t)) return { ref: null, reason: "het gekozen doelwit is geen kaart (sleep de spell op een kaart in play)" };
@@ -188,13 +226,15 @@ function resolveCardTargetRef(effect, ctx){
 //   - Manifestation/Hex/Incantation/overige: toegestaan.
 // De kaart gaat naar de hand resp. de banished-zone van haar EIGENAAR (de aanroeper gebruikt
 // daarvoor ref.playerIdx, ook bij een vijandelijke kaart). Geeft { ok, reason, destZone }.
+const MOVE_ACTION_DEST = { ReturnToHand: "hand", Banish: "banished", Destroy: "discard", Sacrifice: "discard", PutOnDeck: "deck" };
+const MOVE_ACTION_VERB = { ReturnToHand: "naar de hand teruggebracht", Banish: "gebanisht", Destroy: "vernietigd", Sacrifice: "geofferd", PutOnDeck: "op het deck gelegd" };
 function canMoveCardByEffect(action, card){
-  if (action !== "ReturnToHand" && action !== "Banish") return { ok: false, reason: `de actie "${action}" verplaatst geen kaart`, destZone: null };
-  const verb = action === "Banish" ? "gebanisht" : "naar de hand teruggebracht";
+  if (!MOVE_ACTION_DEST[action]) return { ok: false, reason: `de actie "${action}" verplaatst geen kaart`, destZone: null };
+  const verb = MOVE_ACTION_VERB[action];
   if (!card) return { ok: false, reason: "de kaartgegevens van het doelwit zijn niet meer beschikbaar", destZone: null };
   if (card.type === "Destiny") return { ok: false, reason: `Destiny kan nog niet ${verb} worden`, destZone: null };
   if (card.type === "Wizard") return { ok: false, reason: `een Wizard kan niet via een effect ${verb} worden`, destZone: null };
-  return { ok: true, reason: "", destZone: action === "Banish" ? "banished" : "hand" };
+  return { ok: true, reason: "", destZone: MOVE_ACTION_DEST[action] };
 }
 
 // ---- Manifestation/Destiny permanent-schade & dood ------------------------
@@ -213,17 +253,21 @@ function permanentTakesZoneDamage(card){
   return !!card && (card.type === "Manifestation" || card.type === "Destiny");
 }
 
-function permanentRelevantStat(card, zone){
+// counters (optioneel, Hiaat 8d): de tellers van de instantie; counters.statMods = { body, mind, soul } (tijdelijke
+// wijzigingen door Shrinking Ray / Polymorph) tellen mee, nooit onder 0.
+function permanentRelevantStat(card, zone, counters){
   const statKey = PERMANENT_DAMAGE_STATKEY[zone];
   if (!statKey) return 0;
   const raw = card[statKey];
-  return (raw === "" || raw === null || raw === undefined) ? 0 : (parseInt(raw, 10) || 0);
+  const base = (raw === "" || raw === null || raw === undefined) ? 0 : (parseInt(raw, 10) || 0);
+  const mod = (counters && counters.statMods) ? (parseInt(counters.statMods[statKey], 10) || 0) : 0;
+  return Math.max(0, base + mod);
 }
 
 function isPermanentVulnerable(card, zone, counters){
   if (!permanentTakesZoneDamage(card) || !PERMANENT_DAMAGE_LABELS[zone]) return false;
   const dmg = (counters && counters.black) || 0;
-  return dmg >= permanentRelevantStat(card, zone);
+  return dmg >= permanentRelevantStat(card, zone, counters);
 }
 
 function permanentStatusLabel(card, zone, counters){
@@ -237,14 +281,31 @@ function permanentStatusLabel(card, zone, counters){
 // deck (index 0, zoals drawCard/shift), Mind: willekeurig uit de hand, Soul:
 // willekeurig uit de discard (cfr. Interpreter-specificatie sectie 3 stap 3 en
 // Gamerules-specificatie.txt 2f punt 3). Schild en offeren zitten er bewust NIET
-// in: die mitigatie gebeurt (voorlopig) manueel door het schadebedrag aan te
-// passen vóór deze functie wordt aangeroepen.
+// in: het schild trekt absorbWithShield (hieronder) eerst af, offeren/blokkeren
+// gebeurt (voorlopig) manueel door het schadebedrag aan te passen.
 //
 // player: het player-object uit arena.players[idx]. Muteert dat object in-place
 // (kaarten gaan naar player.banished, met tapped/counters gereset zoals bij een
 // gewone zone-wissel). Zijn er minder kaarten in de bron dan schade, dan wordt
 // gebanisht wat er is. Geeft { sourceZone, wanted, banished[], shortfall } terug.
 const WIZARD_DAMAGE_SOURCE_ZONE = { body: "deck", mind: "hand", soul: "discard" };
+
+// ---- absorbWithShield (Schild-specificatie, 2026-12-05) ----------------------
+// Stap 2 van het blokkeer/schild/banish-model (Interpreter-specificatie sectie 3,
+// beslist 2026-09-29): schade aan een WIZARD gaat eerst op het schild van het
+// overeenkomstige type; de schild-COUNTER zakt met het schadebedrag (nooit onder
+// 0) en enkel wat overblijft gaat door naar banishForWizardDamage.
+// Muteert player.counters in-place. Geeft { shieldKey, before, absorbed, after,
+// rest } terug; een onbekend type of een speler zonder counters absorbeert niets.
+function absorbWithShield(player, damageType, amount){
+  const wanted = Math.max(0, parseInt(amount, 10) || 0);
+  const key = Object.prototype.hasOwnProperty.call(SHIELD_KEY_BY_TYPE, damageType) ? SHIELD_KEY_BY_TYPE[damageType] : null;
+  if (!key || !player || !player.counters) return { shieldKey: key, before: 0, absorbed: 0, after: 0, rest: wanted };
+  const before = Math.max(0, parseInt(player.counters[key], 10) || 0);
+  const absorbed = Math.min(before, wanted);
+  player.counters[key] = before - absorbed;
+  return { shieldKey: key, before, absorbed, after: before - absorbed, rest: wanted - absorbed };
+}
 
 function banishForWizardDamage(player, damageType, amount){
   const wanted = Math.max(0, parseInt(amount, 10) || 0);
@@ -273,6 +334,9 @@ function banishForWizardDamage(player, damageType, amount){
 // arrayvolgorde) zodat alle kaarten allemaal vuren zonder keuze (besluit 4).
 // Geeft [{ ci, ownerIdx, zone }] terug; de aanroeper zoekt de kaartdata op.
 // Exhausted kaarten tellen mee; hand/deck/discard niet.
+// Hiaat 8d (auteur: een Newt verliest haar effecten): een kaart-instantie met counters.suppressed doet niets.
+function instanceSuppressed(ci){ return !!(ci && ci.counters && ci.counters.suppressed); }
+
 function collectRestTriggerSources(players, restingIdx, triggerName){
   const sources = [];
   if (triggerName !== "OnRest" && triggerName !== "OnOpponentRest") return sources;
@@ -281,7 +345,7 @@ function collectRestTriggerSources(players, restingIdx, triggerName){
     const wanted = triggerName === "OnRest" ? ownerIdx === restingIdx : ownerIdx !== restingIdx;
     if (!wanted) return;
     ["inPlayBody", "inPlayMind", "inPlaySoul"].forEach(zone => {
-      (player[zone] || []).forEach(ci => sources.push({ ci, ownerIdx, zone }));
+      (player[zone] || []).forEach(ci => { if (!instanceSuppressed(ci)) sources.push({ ci, ownerIdx, zone }); });
     });
   });
   return sources;
@@ -301,7 +365,7 @@ function resolveInflictTargetIdx(effect, ctx){
     if (!ref || !has(ref.playerIdx)) return { idx: null, reason: "geen doelwit gekozen bij het casten (sleep de spell op een kaart of een In Play-zone)" };
     return { idx: ref.playerIdx, reason: "" };
   }
-  if (target === "opponent" || target === "opponentActiveWizard"){
+  if (target === "opponent" || target === "opponentActiveWizard" || target === "nemesis"){
     if (!has(ctx.casterIdx)) return { idx: null, reason: "onbekende caster" };
     return { idx: other(ctx.casterIdx), reason: "" };
   }
@@ -347,7 +411,7 @@ function collectTurnTriggerSources(players, ownerIdx){
   const player = (players || [])[ownerIdx];
   if (!player) return sources;
   ["inPlayBody", "inPlayMind", "inPlaySoul"].forEach(zone => {
-    (player[zone] || []).forEach(ci => sources.push({ ci, ownerIdx, zone }));
+    (player[zone] || []).forEach(ci => { if (!instanceSuppressed(ci)) sources.push({ ci, ownerIdx, zone }); });
   });
   return sources;
 }
@@ -368,7 +432,7 @@ function applyGain(player, counterKey, amount){
 // damageType); het schild leeft in player.counters.bodyShield/mindShield/soulShield. Nooit onder 0, geen
 // maximum (besluit C1). Een ontbrekende teller telt als 0. Muteert enkel player.counters. Geeft
 // { changed, before, after, key } terug; key = de tellernaam, of null bij een onbekend type of een speler
-// zonder counters (dan changed:false). Het schild wordt nergens bij schade afgetrokken (bekend gat).
+// zonder counters (dan changed:false). Bij schade trekt absorbWithShield het schild af (2026-12-05).
 const SHIELD_KEY_BY_TYPE = { body: "bodyShield", mind: "mindShield", soul: "soulShield" };
 
 function applyShieldChange(player, type, delta){
@@ -379,6 +443,165 @@ function applyShieldChange(player, type, delta){
   const after = Math.max(0, before + (parseInt(delta, 10) || 0));
   player.counters[key] = after;
   return { changed: after !== before, before, after, key };
+}
+
+// applyStatChange (Statics-specificatie besluit 5, ModifyStat, 2026-12-02): verhoogt of verlaagt de BASIS-stat van een
+// speler (counters.bodyStat/mindStat/soulStat) blijvend; nooit onder 0, geen maximum. Statics zitten hier NIET in (die
+// worden bij het lezen opgeteld, zie effectiveStat). Zelfde teruggavevorm als applyShieldChange.
+const STAT_KEY_BY_TYPE = { body: "bodyStat", mind: "mindStat", soul: "soulStat" };
+
+function applyStatChange(player, type, delta){
+  const key = Object.prototype.hasOwnProperty.call(STAT_KEY_BY_TYPE, type) ? STAT_KEY_BY_TYPE[type] : null;
+  if (!key || !player || !player.counters) return { changed: false, before: 0, after: 0, key: null };
+  const before = Math.max(0, parseInt(player.counters[key], 10) || 0);
+  const after = Math.max(0, before + (parseInt(delta, 10) || 0));
+  player.counters[key] = after;
+  return { changed: after !== before, before, after, key };
+}
+
+// ---------- Statics (Statics-specificatie, Stap 2, 2026-12-02) ----------
+// Passieve effecten uit het kaartveld statics[]. Pure functies: players en findCardFn komen als argument, er wordt niets
+// gemuteerd. Een static geldt zolang de bronkaart in een in-play zone ligt; exhausted/Vulnerable tellen mee (vraag 5).
+
+// Alle in-play kaarten van BEIDE spelers (scope kan elke kant raken), in vaste volgorde: speler 0 dan 1, per speler
+// Body, Mind, Soul, daarna arrayvolgorde. Geeft [{ ci, ownerIdx, zone, card }] (card = findCardFn(ci.cardId), kaarten
+// zonder opzoekbare data worden overgeslagen).
+// Modus (Hiaat 7, big bang: Familiar "Choose a Familiar"): een static of effect met een `mode` telt enkel als de kaart bij
+// het casten die modus kreeg (ci.chosenMode).
+function staticModeMatches(s, ci){
+  if (!s || s.mode === undefined || s.mode === null || s.mode === "") return true;
+  return !!ci && ci.chosenMode === s.mode;
+}
+function collectStaticSources(players, findCardFn){
+  const find = typeof findCardFn === "function" ? findCardFn : () => null;
+  const out = [];
+  (players || []).forEach((player, ownerIdx) => {
+    if (!player) return;
+    ["inPlayBody", "inPlayMind", "inPlaySoul"].forEach(zone => {
+      (player[zone] || []).forEach(ci => {
+        const card = (ci && !instanceSuppressed(ci)) ? find(ci.cardId) : null;
+        if (card) out.push({ ci, ownerIdx, zone, card });
+      });
+    });
+  });
+  return out;
+}
+
+// Bewaker tegen een lus (Expressietaal Stap 6, vraag 2): een static-conditie die stat() leest roept sumStatics aan, dat weer
+// staticApplies. Zolang er een static-conditie geëvalueerd wordt, tellen conditionele statics (met whenExpr) niet mee: de
+// conditie ziet de basis plus de onvoorwaardelijke statics. Elke keer dat dit een static kost die er echt toe doet, komt er
+// een notitie (eenmalig per paar kaarten) die de engine bij het eerstvolgende opslaan in het log zet (takeStaticGuardNotes).
+let STATIC_COND_DEPTH = 0;
+let STATIC_COND_READER = "";
+const STATIC_GUARD_NOTES = new Map();
+function takeStaticGuardNotes(){
+  const out = Array.from(STATIC_GUARD_NOTES.values());
+  STATIC_GUARD_NOTES.clear();
+  return out;
+}
+
+// Telt een static mee voor speler playerIdx? Alleen bekende (type, key), geldige scope en een LEGE condition (besluit 2:
+// de vrije tekst blokkeert nog altijd). Een whenExpr (Stap 6) wordt geëvalueerd als ctx = { players, findCardFn, card,
+// sourceRef } meekomt (de bronkaart en haar plek); zonder ctx blijft het oude gedrag: een static met whenExpr telt niet mee.
+function staticApplies(s, ownerIdx, playerIdx, ctx){
+  if (!s || typeof s !== "object") return false;
+  if (typeof STATIC_KEYS_BY_TYPE !== "undefined"){
+    const keys = STATIC_KEYS_BY_TYPE[s.type];
+    if (!keys) return false;
+    if (keys.length && !keys.includes(s.key)) return false;
+  }
+  if (s.condition && String(s.condition).trim()) return false;
+  if (s.whenExpr !== undefined && s.whenExpr !== null){
+    if (!ctx || typeof evalConditionChecked !== "function" || typeof EXPR_SUPPORT === "undefined" || !EXPR_SUPPORT.whenExpr) return false;
+    const cardName = (ctx.card && ctx.card.name) || "(naamloos)";
+    if (STATIC_COND_DEPTH > 0){
+      STATIC_GUARD_NOTES.set(STATIC_COND_READER + "\u0001" + cardName, { reader: STATIC_COND_READER, skipped: cardName });
+      return false;
+    }
+    STATIC_COND_DEPTH++;
+    const prevReader = STATIC_COND_READER;
+    STATIC_COND_READER = cardName;
+    let res;
+    try {
+      res = evalConditionChecked(s.whenExpr, { players: ctx.players, controllerIdx: ownerIdx, findCardFn: ctx.findCardFn, sourceCard: ctx.card || null, sourceRef: ctx.sourceRef || null });
+    } finally { STATIC_COND_DEPTH--; STATIC_COND_READER = prevReader; }
+    if (!res.ok || !res.value) return false;
+  }
+  if (s.scope === "allPlayers") return true;
+  if (s.scope === "opponent") return ownerIdx !== playerIdx;
+  return ownerIdx === playerIdx; // "controller" (default)
+}
+
+// De evaluatiecontext van een static: de bronrij van collectStaticSources plus de spelers (Stap 6).
+function staticCtx(src, players, findCardFn){
+  return { players: players, findCardFn: findCardFn, card: src.card, sourceRef: { playerIdx: src.ownerIdx, zone: src.zone, instanceId: src.ci.instanceId } };
+}
+
+// Som van alle toepasselijke statics van dit type/key voor speler playerIdx. Negatief toegestaan, geen afkapping hier.
+// Geeft { total, sources: [{ cardName, value }] } (sources voor een tooltip).
+function sumStatics(players, playerIdx, type, key, findCardFn){
+  let total = 0;
+  const sources = [];
+  collectStaticSources(players, findCardFn).forEach(src => {
+    (Array.isArray(src.card.statics) ? src.card.statics : []).forEach(s => {
+      if (!s || s.type !== type || (key !== undefined && key !== null && s.key !== key)) return;
+      if (!staticModeMatches(s, src.ci)) return;
+      if (!staticApplies(s, src.ownerIdx, playerIdx, staticCtx(src, players, findCardFn))) return;
+      const v = Number(s.value);
+      if (!Number.isFinite(v) || v === 0) return;
+      total += v;
+      sources.push({ cardName: src.card.name || "", value: v });
+    });
+  });
+  return { total, sources };
+}
+
+// Effectieve stat = max(0, basis + statics). Basis = counters.bodyStat/mindStat/soulStat. Onbekende key: 0.
+function effectiveStat(players, playerIdx, key, findCardFn){
+  const ck = Object.prototype.hasOwnProperty.call(STAT_KEY_BY_TYPE, key) ? STAT_KEY_BY_TYPE[key] : null;
+  const player = (players || [])[playerIdx];
+  if (!ck || !player || !player.counters) return 0;
+  const base = Math.max(0, parseInt(player.counters[ck], 10) || 0);
+  return Math.max(0, base + sumStatics(players, playerIdx, "stat", key, findCardFn).total);
+}
+
+// Voor de weergave (besluit 4): { base, effective, direction } met direction "up" | "down" | "none" (groen/rood/gewoon).
+function statDisplayInfo(players, playerIdx, key, findCardFn){
+  const ck = Object.prototype.hasOwnProperty.call(STAT_KEY_BY_TYPE, key) ? STAT_KEY_BY_TYPE[key] : null;
+  const player = (players || [])[playerIdx];
+  const base = (ck && player && player.counters) ? Math.max(0, parseInt(player.counters[ck], 10) || 0) : 0;
+  const effective = effectiveStat(players, playerIdx, key, findCardFn);
+  return { base, effective, direction: effective > base ? "up" : (effective < base ? "down" : "none") };
+}
+
+// Effectieve limiet (handSize/spiteCap) = max(0, base + statics van type "limit"). base komt van de aanroeper.
+function effectiveLimit(players, playerIdx, key, base, findCardFn){
+  const b = Math.max(0, parseInt(base, 10) || 0);
+  return Math.max(0, b + sumStatics(players, playerIdx, "limit", key, findCardFn).total);
+}
+
+// ---------- Statics Fase B (Statics-Fase-B-specificatie.txt, 2026-12-02) ----------
+// Aantal Actions dat een rust oplevert: effectieve Body-stat + som van de statics type "restActions" (besluit B1: een
+// aparte delta, los van de Body-stat zodat Body-vergelijkingen niet meeschuiven). Nooit onder 0. Geen statics = effectieve Body-stat.
+function effectiveRestActions(players, playerIdx, findCardFn){
+  return Math.max(0, effectiveStat(players, playerIdx, "body", findCardFn) + sumStatics(players, playerIdx, "restActions", undefined, findCardFn).total);
+}
+
+// Is de hand van speler ownerIdx onthuld (besluit B5: dan ziet ELKE speler de inhoud)? Een static type "rule" met key
+// "handRevealed" en een scope die ownerIdx raakt (controller = de eigenaar van de bronkaart, opponent = de tegenstander,
+// allPlayers = beide). Bij een rule betekent een lege/0-waarde "aan" (de waarde is niet van belang). Zelfde regels als de
+// andere statics: enkel kaarten in play, exhausted telt mee, een static met condition wordt niet toegepast.
+// Geeft { revealed, sources: [kaartnamen] }. Muteert niets.
+function handRevealInfo(players, ownerIdx, findCardFn){
+  const sources = [];
+  collectStaticSources(players, findCardFn).forEach(src => {
+    (Array.isArray(src.card.statics) ? src.card.statics : []).forEach(s => {
+      if (!s || s.type !== "rule" || s.key !== "handRevealed") return;
+      if (!staticApplies(s, src.ownerIdx, ownerIdx, staticCtx(src, players, findCardFn))) return;
+      sources.push(src.card.name || "");
+    });
+  });
+  return { revealed: sources.length > 0, sources };
 }
 
 // canPayCosts: kan deze speler/kaart de costs[] van een activated ability betalen?
@@ -400,6 +623,8 @@ function canPayCosts(costs, player, ci, card, zone){
       case "Spite": needSpite += value; break;
       case "Action": needAction += value; break;
       case "SelfVulnerable": vulnerable = true; break;
+      // Big bang (Hiaat 7): de bronkaart offeren (Diary, Lotus Leaves). Enkel een kaart in play.
+      case "SacrificeSelf": if (!ci || !card || !isInPlayZone(zone)) return { ok: false, reason: "Enkel een kaart in play kan zichzelf offeren." }; break;
       case "Discard": return { ok: false, reason: "De cost \"Discard\" wordt nog niet ondersteund." };
       default: return { ok: false, reason: `Onbekende cost "${c && c.type}".` };
     }
@@ -430,31 +655,34 @@ function canPayCosts(costs, player, ci, card, zone){
 // readiet de tick van een Action-cost de bron-kaart zelf meteen weer.
 // Geeft { ok:true, tickedCount, readiedCount, parts[] } terug; parts zijn leesbare
 // stukjes voor de logregel (bv. "2⚡", "1🔥", "Vulnerable", "⤵ Exhaust").
-function payCosts(costs, player, ci, card, zone){
+function payCosts(costs, player, ci, card, zone, canReady){
   const check = canPayCosts(costs, player, ci, card, zone);
   if (!check.ok) return check;
   const list = Array.isArray(costs) ? costs : [];
-  let spite = 0, action = 0, exhaust = false, vulnerable = false;
+  let spite = 0, action = 0, exhaust = false, vulnerable = false, sacrifice = false;
   list.forEach(c => {
     const value = Math.max(0, parseInt(c.value, 10) || 0);
     if (c.type === "Spite") spite += value;
     else if (c.type === "Action") action += value;
     else if (c.type === "ExhaustSelf") exhaust = true;
     else if (c.type === "SelfVulnerable") vulnerable = true;
+    else if (c.type === "SacrificeSelf") sacrifice = true;
   });
   const parts = [];
   let tickedCount = 0, readiedCount = 0;
   const readied = []; // Fase D (OnReady): welke kaarten door de Slumber-tikken ready werden, [{ ci, zone }]
+  const ticked = []; // Big bang (OnTimeCounterRemoved): welke kaarten een tijdteller verloren
   // Spite en Actions betalen (incl. Slumber-tikken) via de gedeelde spendResources, dezelfde plek die
   // ook het casten van een kaart en een klik op "Actions" gebruiken.
-  const spent = spendResources(player, spite, action);
+  const spent = spendResources(player, spite, action, canReady);
   tickedCount += spent.tickedCount;
   readiedCount += spent.readiedCount;
   spent.readied.forEach(x => readied.push(x));
+  (spent.ticked || []).forEach(x => ticked.push(x));
   spent.parts.forEach(p => parts.push(p));
   if (vulnerable){
     if (!ci.counters) ci.counters = freshCounters();
-    ci.counters.black = permanentRelevantStat(card, zone);
+    ci.counters.black = permanentRelevantStat(card, zone, ci.counters);
     parts.push(permanentStatusLabel(card, zone, ci.counters) || "Vulnerable");
   }
   let exhausted = false; // Fase D (OnExhausted): de bron-kaart werd door deze betaling echt exhausted
@@ -462,7 +690,9 @@ function payCosts(costs, player, ci, card, zone){
     exhausted = setTappedState(ci, card, true, true).changed;
     parts.push("⤵ Exhaust");
   }
-  return { ok: true, tickedCount, readiedCount, parts, readied, exhausted };
+  // actions (Hiaat 3): aantal betaalde Actions, voor OnActionTaken.
+  if (sacrifice) parts.push("🗡 Sacrifice");
+  return { ok: true, tickedCount, readiedCount, parts, readied, ticked, exhausted, actions: action, sacrifice: sacrifice };
 }
 
 // resolveAbilityTargetIdx (Stap 7): speler-index waarop een activated ability (isAbility-entry)
@@ -487,6 +717,8 @@ function describeAbilityEffect(eff, burdenName){
   const v = Math.max(0, parseInt(eff.value, 10) || 0);
   const what = eff.action === "Damage" ? `${v} ${eff.damageType || "?"}-schade`
     : eff.action === "Inflict" ? `${v}× Burden${burdenName ? ` "${burdenName}"` : ""}`
+    : (eff.action === "PreventDamage" && eff.preventAll) ? "volgende schade negeren"
+    : eff.action === "ReduceCost" ? `volgende ${(eff.reduceFilter && (eff.reduceFilter.subtype || eff.reduceFilter.type)) || "kaart"} kost ${v} ${eff.reduceCost === "action" ? "Action(s)" : "Spite"} minder`
     : `${eff.action || "?"} ${v}`;
   const who = eff.target === "opponentZone" ? "opponent" : (eff.target || "?");
   return `${what} → ${who}`;
@@ -525,7 +757,7 @@ function describeCosts(costs){
 // geen reactieve triggers meer (D1, REACTIVE_MAX_DEPTH = 1). Deze hulpfuncties zijn puur: ze lezen geen
 // globale arena-state.
 // OnEnterHand (Consult-spec C5b, 2026-11-27): de kaart zelf komt in een hand (trekken, Consult naar de hand, ReturnToHand).
-const REACTIVE_TRIGGERS = ["OnExhausted", "OnReady", "OnDamaged", "OnBanish", "OnEnterHand"];
+const REACTIVE_TRIGGERS = ["OnExhausted", "OnReady", "OnDamaged", "OnBanish", "OnEnterHand", "OnAttack", "OnDies", "OnSacrificed", "OnTimeCounterRemoved"];
 const REACTIVE_MAX_DEPTH = 1;
 
 // De trigger-effecten van een kaart voor een bepaalde trigger (effects = getEffectiveEffects(card)).
@@ -750,10 +982,10 @@ function checkAffordable(player, needAction, needSpite){
 // Besteedt Spite en Actions (zonder te controleren of het kan: tellers zakken niet onder 0, zoals het
 // casten van een kaart al deed) en tikt per besteede Action de Slumber af (tickSlumberOnce). Volgorde: Spite,
 // dan Actions. Muteert enkel player. Geeft { tickedCount, readiedCount, readied[], parts[] } terug.
-function spendResources(player, spite, action){
+function spendResources(player, spite, action, canReady){
   const s = Math.max(0, parseInt(spite, 10) || 0);
   const a = Math.max(0, parseInt(action, 10) || 0);
-  const parts = [], readied = [];
+  const parts = [], readied = [], ticked = [];
   let tickedCount = 0, readiedCount = 0;
   if (s > 0){
     player.counters.spite = Math.max(0, (player.counters.spite || 0) - s);
@@ -762,12 +994,311 @@ function spendResources(player, spite, action){
   if (a > 0){
     player.counters.actions = Math.max(0, (player.counters.actions || 0) - a);
     for (let i = 0; i < a; i++){
-      const r = tickSlumberOnce(player);
+      const r = tickSlumberOnce(player, canReady);
       tickedCount += r.tickedCount;
       readiedCount += r.readiedCount;
       r.readied.forEach(x => readied.push(x));
+      (r.ticked || []).forEach(x => ticked.push(x));
     }
     parts.push(`${a}⚡`);
   }
-  return { tickedCount, readiedCount, readied, parts };
+  return { tickedCount, readiedCount, readied, ticked, parts };
 }
+
+// ---------- Expressietaal-evaluator (Expressietaal-specificatie.txt, Stap 3, 2026-12-03) ----------
+// Zuivere functies in dezelfde stijl als de rest van dit bestand: alle state komt expliciet binnen via ctx, er wordt niets
+// gemuteerd en er wordt nooit een exception naar buiten gegooid. De vorm van de expressies staat in de spec (sectie 5.1);
+// de lijsten (EXPR_*) in card-data.js.
+//   ctx = { players, controllerIdx, findCardFn, sourceCard, sourceRef, targetRef, triggeringIdx, restingIdx,
+//           event, prev, choices }
+//     controllerIdx: de speler die de bron controleert ("self"). findCardFn(cardId): kaartdata (ook voor statics: geef
+//     staticFind mee zodat de instelling "Statics uit" de basisstats geeft). sourceCard: de kaartdata van de bron;
+//     sourceRef/targetRef: { playerIdx, zone, instanceId }. triggeringIdx: de speler van de gebeurtenis (OnRest/...).
+//     restingIdx: de speler die op dit moment rust (enkel binnen een rust-trigger). event: { amount, card, source, ... }.
+//     prev: uitkomst van de vorige actie van deze kaart. choices: { naam: getal } (hiaat 7).
+// Faalt gesloten (besluit 5): onbekende sleutel, ontbrekende speler of onbekend gegeven = waarde 0 / conditie onwaar /
+// filter geen match. De *Checked-varianten geven daarbij ook de reden terug ({ ok, value, reason }) voor de logregel
+// "expr-skip"; evalValue/evalCondition/matchesFilter geven enkel het resultaat.
+const EXPR_MAX_DEPTH = 12;
+
+function exprFail(msg){ const e = new Error(msg); e.isExprError = true; return e; }
+function exprErrorText(e){ return (e && e.isExprError) ? e.message : `interne fout: ${e && e.message ? e.message : e}`; }
+function exprHas(o, k){ return Object.prototype.hasOwnProperty.call(o, k); }
+
+function exprPlayerIdx(who, ctx){
+  const c = ctx.controllerIdx;
+  if (who === "self" || who === "opponent"){
+    if (c !== 0 && c !== 1) throw exprFail("de controller is onbekend");
+    return who === "self" ? c : (c === 0 ? 1 : 0);
+  }
+  if (who === "triggering"){
+    const t = ctx.triggeringIdx;
+    if (t !== 0 && t !== 1) throw exprFail("\"triggering\" bestaat niet in deze context");
+    return t;
+  }
+  throw exprFail(`onbekende speler "${who}"`);
+}
+
+function exprPlayer(who, ctx){
+  const idx = exprPlayerIdx(who, ctx);
+  const p = (ctx.players || [])[idx];
+  if (!p) throw exprFail(`speler ${idx} bestaat niet`);
+  return p;
+}
+
+function exprStatKey(key){
+  if (!EXPR_STAT_KEYS.includes(key)) throw exprFail(`onbekende sleutel "${key}" (body, mind of soul)`);
+  return key;
+}
+
+function exprFindCard(ctx, cardId){
+  return typeof ctx.findCardFn === "function" ? ctx.findCardFn(cardId) : null;
+}
+
+// Zoekt de kaart-instantie van een ref { playerIdx, zone, instanceId } (enkel lezen).
+function exprInstance(ref, ctx){
+  if (!ref || (ref.playerIdx !== 0 && ref.playerIdx !== 1) || !ref.instanceId) return null;
+  const p = (ctx.players || [])[ref.playerIdx];
+  const list = p && p[ref.zone];
+  return Array.isArray(list) ? (list.find(ci => ci && ci.instanceId === ref.instanceId) || null) : null;
+}
+
+function exprRefOf(of, ctx){
+  if (of !== "target" && of !== "source") throw exprFail(`onbekende kaartverwijzing "${of}" (target of source)`);
+  const ref = of === "target" ? ctx.targetRef : ctx.sourceRef;
+  const ci = exprInstance(ref, ctx);
+  if (!ci) throw exprFail(`het ${of === "target" ? "doelwit" : "de bron"} ligt niet (meer) op de opgegeven plek`);
+  return ci;
+}
+
+function exprCardField(card, field){
+  const raw = card ? card[field] : undefined;
+  return (raw === "" || raw === null || raw === undefined) ? 0 : (parseInt(raw, 10) || 0);
+}
+
+function exprCmp(op, a, b){
+  switch (op){
+    case "=": return a === b;
+    case "!=": return a !== b;
+    case "<": return a < b;
+    case "<=": return a <= b;
+    case ">": return a > b;
+    case ">=": return a >= b;
+  }
+  throw exprFail(`onbekende operator "${op}"`);
+}
+
+function exprFilterIsEmpty(f){
+  if (f === undefined || f === null) return true;
+  if (typeof f !== "object" || Array.isArray(f)) return false;
+  return Object.keys(f).every(k => Array.isArray(f[k]) && f[k].length === 0);
+}
+
+function exprValue(e, ctx, depth){
+  if (depth > EXPR_MAX_DEPTH) throw exprFail("de expressie is te diep genest");
+  if (typeof e === "number"){
+    if (!Number.isFinite(e)) throw exprFail("ongeldig getal");
+    return Math.trunc(e);
+  }
+  if (!e || typeof e !== "object" || Array.isArray(e)) throw exprFail("een waarde-expressie moet een getal of een object zijn");
+  const keys = Object.keys(e);
+  if (keys.length !== 1) throw exprFail(`een waarde-expressie moet precies één sleutel hebben (nu ${keys.length})`);
+  const k = keys[0], a = e[k];
+  if (EXPR_ARITH_KEYS.includes(k)){
+    if (!Array.isArray(a) || a.length !== 2) throw exprFail(`"${k}" vraagt precies twee waarden`);
+    const x = exprValue(a[0], ctx, depth + 1), y = exprValue(a[1], ctx, depth + 1);
+    switch (k){
+      case "add": return x + y;
+      case "sub": return x - y;
+      case "mul": return x * y;
+      case "min": return Math.min(x, y);
+      case "max": return Math.max(x, y);
+      case "diff": return x > y ? x - y : 0; // Snub: het verschil enkel als a > b, anders 0
+    }
+  }
+  if (!a || typeof a !== "object") {
+    if (k !== "prev" && k !== "choice" && k !== "event") throw exprFail(`"${k}" vraagt een object`);
+  }
+  switch (k){
+    case "stat": {
+      const idx = exprPlayerIdx(a.who, ctx);
+      return effectiveStat(ctx.players, idx, exprStatKey(a.key), ctx.findCardFn);
+    }
+    case "shield": {
+      const p = exprPlayer(a.who, ctx);
+      const ck = exprHas(SHIELD_KEY_BY_TYPE, exprStatKey(a.key)) ? SHIELD_KEY_BY_TYPE[a.key] : null;
+      return Math.max(0, parseInt(p.counters && p.counters[ck], 10) || 0);
+    }
+    case "counter": {
+      const p = exprPlayer(a.who, ctx);
+      if (!EXPR_COUNTER_KEYS.includes(a.key)) throw exprFail(`onbekende teller "${a.key}" (spite of actions)`);
+      return Math.max(0, parseInt(p.counters && p.counters[a.key], 10) || 0);
+    }
+    case "count": {
+      const p = exprPlayer(a.who, ctx);
+      if (!EXPR_COUNT_ZONES.includes(a.zone)) throw exprFail(`onbekende zone "${a.zone}"`);
+      const list = a.zone === "inPlay" ? [].concat(p.inPlayBody || [], p.inPlayMind || [], p.inPlaySoul || []) : (Array.isArray(p[a.zone]) ? p[a.zone] : []);
+      if (exprFilterIsEmpty(a.filter)) return list.length;
+      return list.filter(ci => exprFilter(ci ? exprFindCard(ctx, ci.cardId) : null, a.filter, ctx, depth + 1)).length;
+    }
+    case "cardStat": {
+      if (!EXPR_STAT_KEYS.includes(a.key)) throw exprFail(`onbekende sleutel "${a.key}" (body, mind of soul)`);
+      const ci = exprRefOf(a.of, ctx);
+      const card = exprFindCard(ctx, ci.cardId);
+      if (!card) throw exprFail("de kaartgegevens zijn niet beschikbaar");
+      return exprCardField(card, a.key);
+    }
+    case "timeCounters": {
+      const ci = exprRefOf(a.of, ctx);
+      return Math.max(0, parseInt(ci.counters && ci.counters.white, 10) || 0);
+    }
+    case "prev": {
+      if (typeof ctx.prev !== "number" || !Number.isFinite(ctx.prev)) throw exprFail("\"prev\": er is geen uitkomst van een vorige actie");
+      return Math.trunc(ctx.prev);
+    }
+    case "choice": {
+      const v = ctx.choices && typeof a === "string" && exprHas(ctx.choices, a) ? ctx.choices[a] : undefined;
+      if (typeof v !== "number" || !Number.isFinite(v)) throw exprFail(`de keuze "${a}" is niet (als getal) gemaakt`);
+      return Math.trunc(v);
+    }
+    case "event": {
+      if (a !== "amount") throw exprFail("\"event\" levert als getal enkel \"amount\"");
+      const v = ctx.event ? ctx.event.amount : undefined;
+      if (typeof v !== "number" || !Number.isFinite(v)) throw exprFail("\"event\": er is geen gebeurtenis met een aantal");
+      return Math.trunc(v);
+    }
+  }
+  throw exprFail(`onbekende waarde-sleutel "${k}"`);
+}
+
+function exprFilter(card, f, ctx, depth){
+  if (depth > EXPR_MAX_DEPTH) throw exprFail("de expressie is te diep genest");
+  if (f === undefined || f === null) return true;
+  if (typeof f !== "object" || Array.isArray(f)) throw exprFail("een filter moet een object zijn");
+  Object.keys(f).forEach(k => {
+    if (!EXPR_FILTER_KEYS.includes(k)) throw exprFail(`onbekende filter-sleutel "${k}"`);
+    if (!Array.isArray(f[k])) throw exprFail(`filter-sleutel "${k}" moet een lijst zijn`);
+  });
+  if (exprFilterIsEmpty(f)) return true; // een lege lijst of ontbrekend veld = geen beperking
+  if (!card) return false;
+  const lower = (v) => String(v === undefined || v === null ? "" : v).trim().toLowerCase();
+  const inList = (list, v) => list.some(x => lower(x) === lower(v));
+  if (f.type && f.type.length){
+    // "Spell" is een alias voor type [Incantation, Hex] (spec vraag 9)
+    const types = [].concat(...f.type.map(t => lower(t) === "spell" ? ["Incantation", "Hex"] : [t]));
+    if (!inList(types, card.type)) return false;
+  }
+  if (f.subtype && f.subtype.length && !(card.subtypes || []).some(s => inList(f.subtype, s))) return false;
+  if (f.theme && f.theme.length && !inList(f.theme, card.theme)) return false;
+  if (f.name && f.name.length && !inList(f.name, card.name)) return false;
+  if (f.cmp && f.cmp.length){
+    for (const c of f.cmp){
+      if (!c || typeof c !== "object") throw exprFail("een filter-cmp moet een object zijn");
+      if (!EXPR_FILTER_CMP_FIELDS.includes(c.field)) throw exprFail(`onbekend veld "${c.field}" in een filter-cmp`);
+      if (!exprCmp(c.op, exprCardField(card, c.field), exprValue(c.value, ctx, depth + 1))) return false;
+    }
+  }
+  return true;
+}
+
+function exprCondition(e, ctx, depth){
+  if (depth > EXPR_MAX_DEPTH) throw exprFail("de expressie is te diep genest");
+  if (!e || typeof e !== "object" || Array.isArray(e)) throw exprFail("een conditie moet een object zijn");
+  const keys = Object.keys(e);
+  if (keys.length !== 1) throw exprFail(`een conditie moet precies één sleutel hebben (nu ${keys.length})`);
+  const k = keys[0], a = e[k];
+  switch (k){
+    case "cmp":
+      if (!a || typeof a !== "object") throw exprFail("cmp vraagt { op, a, b }");
+      return exprCmp(a.op, exprValue(a.a, ctx, depth + 1), exprValue(a.b, ctx, depth + 1));
+    case "status": {
+      if (!a || typeof a !== "object") throw exprFail("status vraagt { who, is }");
+      const idx = exprPlayerIdx(a.who, ctx);
+      if (a.is === "resting"){
+        // De arena bewaart geen rust-toestand: dit kan enkel binnen een rust-trigger (restingIdx wordt dan meegegeven).
+        if (ctx.restingIdx !== 0 && ctx.restingIdx !== 1) throw exprFail("\"resting\" is enkel te bepalen binnen een rust-trigger");
+        return ctx.restingIdx === idx;
+      }
+      const shieldKey = { vulnerable: "bodyShield", confused: "mindShield", forlorn: "soulShield" }[a.is];
+      if (!shieldKey) throw exprFail(`onbekende status "${a.is}"`);
+      const p = (ctx.players || [])[idx];
+      if (!p) throw exprFail(`speler ${idx} bestaat niet`);
+      // Zelfde regel als shieldStatusBadge in arena.html: een schild op 0 = Vulnerable/Confused/Forlorn.
+      return (parseInt(p.counters && p.counters[shieldKey], 10) || 0) <= 0;
+    }
+    case "match": {
+      if (!a || typeof a !== "object") throw exprFail("match vraagt { subject, filter }");
+      let card = null;
+      if (a.subject === "target"){
+        const ci = exprRefOf("target", ctx); card = exprFindCard(ctx, ci.cardId);
+      } else if (a.subject === "source"){
+        card = ctx.sourceCard || null;
+      } else if (a.subject === "event.card"){
+        card = ctx.event ? (ctx.event.card || null) : null;
+      } else if (a.subject === "event.source"){
+        card = ctx.event ? (ctx.event.source || null) : null;
+      } else throw exprFail(`onbekend onderwerp "${a.subject}"`);
+      if (!card && !exprFilterIsEmpty(a.filter)) throw exprFail(`het onderwerp "${a.subject}" bestaat niet in deze context`);
+      return exprFilter(card, a.filter, ctx, depth + 1);
+    }
+    case "all":
+      if (!Array.isArray(a)) throw exprFail("all vraagt een lijst");
+      return a.every(x => exprCondition(x, ctx, depth + 1)); // lege lijst = waar
+    case "any":
+      if (!Array.isArray(a)) throw exprFail("any vraagt een lijst");
+      return a.some(x => exprCondition(x, ctx, depth + 1)); // lege lijst = onwaar
+    case "not":
+      return !exprCondition(a, ctx, depth + 1);
+  }
+  throw exprFail(`onbekende conditie-sleutel "${k}"`);
+}
+
+// Publieke API. Alle varianten vangen elke fout af (besluit 5, faalt gesloten).
+function evalValueChecked(expr, ctx){
+  try { return { ok: true, value: exprValue(expr, ctx || {}, 0), reason: "" }; }
+  catch (e){ return { ok: false, value: 0, reason: exprErrorText(e) }; }
+}
+function evalConditionChecked(expr, ctx){
+  try { return { ok: true, value: !!exprCondition(expr, ctx || {}, 0), reason: "" }; }
+  catch (e){ return { ok: false, value: false, reason: exprErrorText(e) }; }
+}
+function matchesFilterChecked(card, filter, ctx){
+  try { return { ok: true, value: !!exprFilter(card || null, filter, ctx || {}, 0), reason: "" }; }
+  catch (e){ return { ok: false, value: false, reason: exprErrorText(e) }; }
+}
+// ---- Doelwit-filter (Expressietaal Stap 7a, 2026-12-05) --------------------------------------
+// targetFilterCheck(filter, targetRef, ctx): mag dit doelwit? Een filter gaat altijd over een KAART IN PLAY
+// (besluiten V2 en V4): een zone, een Wizard, een kaart buiten play of een verdwenen kaart voldoet niet.
+// ctx zoals bij evalCondition (players, controllerIdx, findCardFn, sourceCard). Geeft { ok, reason } terug;
+// een kapotte filter faalt gesloten (besluit 5).
+function targetFilterCheck(filter, targetRef, ctx){
+  ctx = ctx || {};
+  const want = (typeof describeExpr === "function") ? describeExpr(filter, "filter") : "het doelwit-filter";
+  // Een kaartverwijzing heeft een instanceId (resolveCardTargetRef geeft er een zonder kind:"card").
+  if (!targetRef || targetRef.kind === "zone" || !targetRef.instanceId) return { ok: false, reason: `kies een kaart als doelwit (${want})` };
+  if (!isInPlayZone(targetRef.zone)) return { ok: false, reason: `het doelwit moet een kaart in play zijn (${want})` };
+  const p = (ctx.players || [])[targetRef.playerIdx];
+  const ci = p && Array.isArray(p[targetRef.zone]) ? p[targetRef.zone].find(x => x && x.instanceId === targetRef.instanceId) : null;
+  const card = ci && typeof ctx.findCardFn === "function" ? ctx.findCardFn(ci.cardId) : null;
+  if (!card) return { ok: false, reason: "het doelwit ligt niet (meer) in play" };
+  const res = matchesFilterChecked(card, filter, Object.assign({}, ctx, { targetRef: targetRef }));
+  if (!res.ok) return { ok: false, reason: `doelwit-filter mislukt: ${res.reason}` };
+  if (!res.value) return { ok: false, reason: `"${card.name || "(naamloos)"}" voldoet niet aan het doelwit-filter (${want})` };
+  return { ok: true, reason: "" };
+}
+
+// checkCastTargetFilters(card, targetRef, ctx): alle effecten van de kaart met target "chosen" en een targetFilter
+// moeten het gekozen doelwit toelaten (besluit V3: ALLE filters). Geen zulke effecten = altijd ok.
+function checkCastTargetFilters(card, targetRef, ctx){
+  if (!card || typeof EXPR_SUPPORT === "undefined" || !EXPR_SUPPORT.targetFilter) return { ok: true, reason: "" };
+  const effs = (Array.isArray(card.effects) ? card.effects : []).filter(e => e && e.target === "chosen" && e.targetFilter !== undefined);
+  for (const e of effs){
+    const r = targetFilterCheck(e.targetFilter, targetRef, ctx);
+    if (!r.ok) return r;
+  }
+  return { ok: true, reason: "" };
+}
+
+function evalValue(expr, ctx){ return evalValueChecked(expr, ctx).value; }
+function evalCondition(expr, ctx){ return evalConditionChecked(expr, ctx).value; }
+function matchesFilter(card, filter, ctx){ return matchesFilterChecked(card, filter, ctx).value; }
