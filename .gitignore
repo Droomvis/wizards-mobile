@@ -1,0 +1,6 @@
+*.txt
+*.zip
+*.md
+tests-*.js
+backup_folder.py
+.gitattributes
