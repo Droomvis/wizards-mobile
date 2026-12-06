@@ -132,6 +132,15 @@ const DriveAuth = (function(){
     return apiCall("save", { token: token, data: payload });
   }
 
+  // Council (ROADMAP 3.7 fase B): één actie op het council-bestand (councilGet, noteAdd, noteEdit, noteDelete).
+  // Geeft de JSON terug; gooit een fout met .driveError als de server weigert.
+  async function councilCall(token, action, fields){
+    const res = await apiCall(action, Object.assign({ token: token }, fields || {}));
+    const data = await res.json();
+    if (data.error){ const err = new Error(data.error); err.driveError = data.error; throw err; }
+    return data;
+  }
+
   function logout(token){
     clearRemembered();
     clearSession();
@@ -502,6 +511,7 @@ const DriveAuth = (function(){
     login,
     logout,
     postSave,
+    councilCall,
     formatLastEdit,
     fetchFullSync,
     saveSession,

@@ -8,7 +8,8 @@
    - Het bolvormige avatar-"bubbel"-element (hoed + naam eronder) dat overal
      waar vroeger "Ingelogd als X" stond getoond wordt
    - De customizer-overlay (sliders + live preview) om de hoed aan te passen
-   - Synchroniseren van de hoed-config via de bestaande Drive-JSON. Dit
+   - Synchroniseren van de hoed-config. Sinds council fase C (2026-12-06) via de actie hatSave naar
+     wizards-council.json (zie saveToDrive); de tekst hieronder beschrijft de oude weg (fallback). Dit
      gebeurt via hetzelfde "onbekende velden blijven bewaard"-mechanisme dat
      cardbuilder.html al gebruikt (zie driveUnknownFields aldaar) — er is
      dus GEEN wijziging aan de Google Apps Script-backend nodig, een nieuw
@@ -443,6 +444,17 @@ const HatAvatar = (function () {
   async function saveToDrive(password, username, config) {
     if (!window.DriveAuth) throw new Error("DriveAuth niet beschikbaar");
     const cfg = clampConfig(config);
+    // Sinds council fase C (2026-12-06): de hoeden staan in wizards-council.json. hatSave schrijft enkel je eigen hoed,
+    // onder de lock, en kan dus niets van iemand anders overschrijven. Kent het Apps Script hatSave nog niet (oude
+    // versie), dan de oude weg hieronder.
+    if (DriveAuth.councilCall) {
+      try {
+        const r = await DriveAuth.councilCall(password, "hatSave", { config: cfg });
+        if (r && r.hats) { setHats(r.hats); return r.hats; }
+      } catch (e) {
+        if (!/onbekende actie/.test(String(e && (e.driveError || e.message)))) throw e;
+      }
+    }
     const fresh = await DriveAuth.fetchFullSync(password);
     const hats = Object.assign({}, fresh.hats || {}, { [username]: cfg });
     const payload = Object.assign({}, fresh, { hats });

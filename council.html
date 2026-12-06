@@ -7,251 +7,198 @@
 <link rel="stylesheet" href="shared/login-overlay.css">
 <link rel="stylesheet" href="shared/hat-avatar.css">
 <link rel="stylesheet" href="shared/theme.css">
+<link rel="stylesheet" href="shared/card-render.css">
 <style>
-  /* council.html is de enige module met een eigen page-layout (kolom i.p.v.
-     het standaard blok-gedrag) — shared/theme.css levert margin/achtergrond/
-     kleur/font/min-height, deze regel voegt enkel de flex-layout toe. */
+  /* Wizard Council — het herenhuis (Council-specificatie fase A, 2026-12-06).
+     Kamers met vaste plaatsen (vergadertafel, patio, bibliotheek = voicekanalen), ledenzaal, vestiaire,
+     een hal met de raaf, en een universele chat. De volledige vormgeving volgt in fase D / ROADMAP 3.8. */
   body{ display:flex; flex-direction:column; }
-
-  /* ---------- Knoppen (basispatroon .btn/.btn:hover/.btn.primary zit in
-     shared/theme.css — hier enkel nog de varianten die council.html apart
-     nodig heeft) ---------- */
   .btn.danger:hover{ border-color:#a1364a; color:#e79aaa; }
-  .btn.btn-subtle{ font-size:11.5px; padding:6px 10px; color: var(--ink-dim); opacity:0.75; }
+  .btn.btn-subtle{ font-size:11.5px; padding:6px 10px; color: var(--ink-dim); opacity:0.8; }
   .btn.btn-subtle:hover{ opacity:1; }
   .btn:disabled{ opacity:0.4; cursor:not-allowed; }
-  .btn:disabled:hover{ border-color: var(--border); background: var(--panel-2); }
   .btn.toggled{ border-color:#a1364a; color:#e79aaa; background:#2a1a20; }
-
-  /* ---------- Drive sync bar ---------- */
   #drive-bar{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:9px 24px; border-bottom:1px solid var(--border); background:#191423; }
 
-  /* ---------- Council: sidebar + main ---------- */
-  #view-council{ flex:1; display:flex; flex-direction:row; min-height:0; }
+  #house{ flex:1; display:grid; grid-template-columns:minmax(0,1fr) 300px; min-height:0; }
+  #main{ display:flex; flex-direction:column; min-width:0; min-height:0; }
+  #topbar{ display:flex; align-items:center; gap:14px; padding:10px 16px; border-bottom:1px solid var(--border); background:#191423; position:relative; z-index:5; }
+  #topbar .brand{ display:flex; flex-direction:column; min-width:0; }
+  #topbar h1{ font-family: var(--font-display); color: var(--gold-soft); font-size:19px; font-weight:normal; margin:0; white-space:nowrap; }
+  #cc-lobby-status{ font-size:11.5px; color: var(--ink-dim); }
+  #cc-lobby-status.ok{ color:#8fbf8a; } #cc-lobby-status.err{ color:#e79aaa; } #cc-lobby-status.busy{ color: var(--gold-soft); }
+  #chips{ flex:1; display:flex; gap:6px; flex-wrap:wrap; min-width:0; }
+  .chip{ border:1px solid var(--border-soft); background: var(--panel-2); color: var(--ink-muted); border-radius:14px; padding:5px 11px; font-size:12px; cursor:pointer; white-space:nowrap; }
+  .chip:hover, .chip:focus-visible{ border-color: var(--gold); color: var(--ink-light); }
+  .chip b{ color: var(--gold-soft); font-weight:600; margin-left:4px; }
+  .chip.mine{ border-color: var(--gold); color: var(--gold-soft); }
+  #gear{ position:relative; }
+  #cc-advanced-panel{ position:absolute; right:0; top:44px; z-index:20; width:290px; flex-direction:column; gap:6px; padding:12px; background: var(--panel); border:1px solid var(--border); border-radius:10px; box-shadow:0 14px 30px rgba(0,0,0,.5); }
+  #cc-advanced-panel label{ font-size:11px; color: var(--ink-dim); }
+  #cc-advanced-panel input{ background: var(--bg); border:1px solid var(--border); color: var(--ink-light); padding:7px 9px; border-radius:5px; font-size:12px; font-family: var(--font-mono); }
+  #voicebar{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:7px 16px; border-bottom:1px solid var(--gold); background: linear-gradient(180deg,#2a2338,#221c30); font-size:13px; color: var(--gold-soft); }
+  #voicebar .sp{ flex:1; }
+  #voicebar[hidden]{ display:none; }
+  .hint{ color: var(--ink-dim); font-size:12.5px; margin:0; }
 
-  #cc-sidebar{
-    width:230px; flex:0 0 230px; display:flex; flex-direction:column; gap:14px;
-    padding:20px 16px; border-right:1px solid var(--border); background:#191423; overflow-y:auto;
-  }
-  #cc-sidebar-header h2{ font-family: var(--font-display); color: var(--gold-soft); font-size:16px; margin:0 0 4px; }
-  #cc-lobby-status{ font-size:11.5px; color: var(--ink-dim); margin:0; }
-  #cc-lobby-status.ok{ color:#8fbf8a; }
-  #cc-lobby-status.err{ color:#e79aaa; }
-  #cc-lobby-status.busy{ color: var(--gold-soft); }
+  /* ---------- De kaart ---------- */
+  #map{ flex:1; position:relative; min-height:420px; overflow:hidden; background:#121a14; cursor:grab; touch-action:none; outline:none; }
+  #map.dragging{ cursor:grabbing; }
+  #castle{ position:absolute; inset:0; width:100%; height:100%; display:block; user-select:none; }
+  #castle text{ font-family: var(--font-display); text-anchor:middle; pointer-events:none; }
+  #castle .lbl{ fill:#efe6d1; } #castle .gold{ fill:#e2c583; } #castle .ttl{ fill:#2c2318; } #castle .sub{ fill:#6b5a3c; font-style:italic; }
+  #castle .note{ fill:#e2d5b5; font-style:italic; opacity:.88; } #castle .note.dark{ fill:#4a3a22; opacity:1; }
+  #castle .prop, #castle .seat, #castle .tobj, #castle .table-plus, #castle .portrait{ cursor:pointer; }
+  #castle .prop{ transition: filter .15s; }
+  #castle .prop:hover, #castle .prop:focus-visible, #castle .tobj:hover, #castle .tobj:focus-visible, #castle .portrait:hover, #castle .portrait:focus-visible, #castle .table-plus:hover, #castle .table-plus:focus-visible{ filter: drop-shadow(0 0 7px #ffd98a) drop-shadow(0 0 2px #ffd98a); outline:none; }
+  #castle .seat .ring{ fill:none; stroke:transparent; stroke-width:4; }
+  #castle .seat.free .ring{ stroke:#e2c583; stroke-dasharray:6 6; opacity:0; transition:opacity .15s; }
+  #castle .seat.free .plus{ opacity:0; transition:opacity .15s; fill:#e2c583; font-family: var(--font-ui); font-size:34px; }
+  #castle .seat.free:hover .ring, #castle .seat.free:focus-visible .ring, #castle .seat.free:hover .plus, #castle .seat.free:focus-visible .plus{ opacity:1; }
+  #castle .seat.free .hit{ fill:rgba(21,18,28,0); } #castle .seat.free:hover .hit{ fill:rgba(21,18,28,.45); }
+  #castle .seat.taken .ring{ stroke:#4a3d63; } #castle .seat.mine .ring{ stroke:#e2c583; stroke-width:6; }
+  #castle .seat.speaking .ring{ stroke:#8fbf8a; stroke-width:7; }
+  #castle .seat.away{ opacity:.5; }
+  #castle .seat:focus-visible .ring{ stroke:#ffd98a; opacity:1; }
+  #castle .tag rect{ fill:rgba(21,18,28,.85); } #castle .tag text{ fill:#efe6d1; font-family: var(--font-ui); }
+  #castle .badge text{ fill:#fff; font-family: var(--font-ui); font-weight:bold; }
+  #zoom{ position:absolute; right:14px; bottom:14px; display:flex; flex-direction:column; gap:6px; }
+  #zoom button{ width:38px; height:38px; border-radius:8px; border:1px solid var(--border); background:rgba(30,26,41,.92); color: var(--gold-soft); font-size:19px; cursor:pointer; }
+  #zoom button:hover{ border-color: var(--gold); }
+  #maphint{ position:absolute; left:14px; bottom:14px; right:70px; max-width:640px; display:flex; align-items:center; gap:8px; padding:7px 6px 7px 12px; border-radius:9px;
+    background:rgba(30,26,41,.9); border:1px solid var(--border-soft); color: var(--ink-muted); font-size:12px; }
+  #maphint[hidden]{ display:none; }
+  #maphint .x{ width:28px; height:28px; font-size:14px; flex:none; }
 
-  /* ---------- Occulte bibliotheek (link naar gedeelde Drive-map) ---------- */
-  #cc-library{
-    display:flex; align-items:center; gap:12px;
-    padding:10px 12px; margin-bottom:2px;
-    background: linear-gradient(160deg, #241d33, #1a1524);
-    border:1px solid var(--border-soft); border-radius:8px;
-    text-decoration:none; color:inherit; cursor:pointer;
-    transition: border-color .15s, background .15s;
-  }
-  #cc-library:hover{ border-color: var(--gold); background:#2a2338; }
-  #cc-library-icon{ flex:0 0 auto; width:38px; height:38px; }
-  #cc-library-icon svg{ width:100%; height:100%; display:block; }
-  #cc-library-text{ display:flex; flex-direction:column; gap:2px; min-width:0; }
-  #cc-library-title{ font-family: var(--font-display); font-size:13px; color: var(--gold-soft); }
-  #cc-library-sub{ font-size:10.5px; color: var(--ink-dim); line-height:1.3; }
+  /* Hal */
+  .who-list{ display:grid; gap:6px; max-width:520px; }
+  .who-row{ display:grid; grid-template-columns:34px minmax(0,1fr) auto; gap:10px; align-items:center; padding:6px 10px; background: var(--panel-2); border:1px solid var(--border-soft); border-radius:8px; font-size:13px; }
+  .who-row canvas{ width:34px; height:34px; border-radius:50%; }
+  .who-row .where{ color: var(--ink-dim); font-size:12px; }
+  h3.sec{ font-family: var(--font-display); color: var(--gold-soft); font-size:16px; font-weight:normal; margin:6px 0 0; }
 
-  #cc-room-list{ display:flex; flex-direction:column; gap:10px; }
-  .cc-room-card{
-    padding:10px 12px; background: var(--panel-2); border:1px solid var(--border-soft); border-radius:8px;
-    cursor:pointer; transition: border-color .15s, background .15s;
-  }
-  .cc-room-card:hover{ border-color: var(--gold); }
-  .cc-room-card.active{ border-color: var(--gold); background:#2a2338; }
-  .cc-room-card-top{ display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px; }
-  .cc-room-name{ font-size:13px; color: var(--ink-light); font-weight:600; }
-  .cc-room-count{ font-size:11px; color: var(--gold-soft); background:#241d33; border-radius:10px; padding:1px 7px; flex:0 0 auto; }
-  .cc-room-occupants{ font-size:11.5px; color: var(--ink-muted); line-height:1.4; word-break:break-word; }
-  .cc-room-occupants.cc-room-empty{ color: var(--ink-dim); font-style:italic; }
-  .cc-room-you{ margin-top:6px; font-size:10.5px; color: var(--gold-soft); }
+  /* Raaf */
+  #raven{ position:relative; flex:none; }
+  #raven-btn{ position:relative; width:42px; height:42px; border-radius:50%; background: linear-gradient(160deg,#241d33,#1a1524);
+    border:1px solid var(--border-soft); font-size:23px; cursor:pointer; }
+  #raven-btn:hover{ border-color: var(--gold); }
+  #raven-badge{ position:absolute; top:-3px; right:-3px; min-width:18px; height:18px; padding:0 4px; border-radius:9px; background:#a1364a;
+    border:1.5px solid #15121c; color:#fff; font-size:10px; font-weight:bold; display:none; align-items:center; justify-content:center; font-family: var(--font-mono); }
+  #raven-panel{ position:absolute; right:0; top:50px; z-index:20; width:min(380px,80vw); padding:14px; background: var(--panel); border:1px solid var(--border);
+    border-radius:10px; box-shadow:0 14px 30px rgba(0,0,0,.5); }
+  #raven-panel[hidden]{ display:none; }
+  .scroll-list{ list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+  .scroll-list li{ padding:8px 10px; background: linear-gradient(180deg,#efe6d1,#e2d5b5); color: var(--parchment-ink); border-radius:6px; font-size:13px; }
+  .scroll-list li.new{ box-shadow:0 0 0 2px #a1364a; }
+  .scroll-list time{ display:block; font-size:11px; color:#6b5a3c; margin-bottom:2px; }
+  .scroll-list a{ color:inherit; text-decoration:none; }
+  .scroll-list a:hover{ text-decoration:underline; }
 
-  #cc-advanced{ margin-top:auto; padding-top:12px; border-top:1px solid var(--border-soft); }
-  #cc-advanced-panel{ display:flex; flex-direction:column; gap:6px; margin-top:8px; }
-  #cc-advanced-panel label{ font-size:11px; text-transform:uppercase; letter-spacing:0.6px; color: var(--ink-dim); }
-  #cc-advanced-panel input{
-    background: var(--bg); border:1px solid var(--border); color: var(--ink-light);
-    padding:7px 9px; border-radius:5px; font-size:12px; font-family: var(--font-mono);
-  }
 
-  #cc-main{ flex:1; min-width:0; display:flex; flex-direction:column; padding:24px; overflow-y:auto; }
-  #cc-placeholder{ display:flex; flex-direction:column; gap:20px; max-width:520px; }
+  /* Ledenzaal */
+  .members{ display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:12px; max-width:760px; }
+  .member{ padding:14px 12px; display:flex; flex-direction:column; align-items:center; gap:6px; text-align:center; background: var(--panel-2); border:1px solid var(--border-soft); border-radius:10px; }
+  .member.me{ border-color: var(--gold); }
+  .member canvas{ width:56px; height:56px; border-radius:50%; }
+  .member .n{ font-size:13.5px; color: var(--ink-light); font-weight:600; }
+  .member .w{ font-size:11.5px; color: var(--ink-dim); }
 
-  /* ---------- Vergadertafel: overzicht van iedereen die online is, ook
-     buiten een zaal (spec: legacy-tafel terug, geen zaal-koppeling, enkel
-     hoed-sprite + naam bij hover). Statisch SVG (tafel + 8 stoelen, uit de
-     legacy-council overgenomen), avatars als canvas-overlay op %-posities
-     die met de vaste stoelcoordinaten overeenkomen. ---------- */
-  #cc-table-wrap{
-    position:relative; width:100%; max-width:480px; aspect-ratio: 1700 / 1100;
-    filter: drop-shadow(0 14px 20px rgba(0,0,0,0.5));
-  }
-  #cc-meeting-table{ position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-  .cc-seat{
-    position:absolute; transform: translate(-50%, -50%);
-    width:15%; aspect-ratio:1/1; border-radius:50%;
-    display:flex; align-items:center; justify-content:center;
-    cursor:default;
-  }
-  .cc-seat.cc-seat-you{ box-shadow: 0 0 0 2px var(--gold); border-radius:50%; }
-  .cc-seat-canvas{ width:100%; height:100%; border-radius:50%; }
-  #cc-table-empty{
-    display:none; font-size:12px; color: var(--ink-dim); font-style:italic; margin:6px 0 0;
-  }
+  .member .role{ font-size:11px; padding:1px 8px; border-radius:9px; border:1px solid var(--border); color: var(--ink-muted); }
+  .member .role.highwizard{ border-color: var(--gold); color: var(--gold-soft); background:#2a2338; }
+  .member .role.apprentice{ color: var(--ink-dim); }
+  .member .dot{ display:inline-block; width:8px; height:8px; border-radius:50%; background:#4a4060; margin-right:5px; }
+  .member .dot.on{ background:#8fbf8a; }
+  .member.off canvas{ opacity:.45; }
+  .member .admin{ display:grid; gap:6px; width:100%; margin-top:6px; padding-top:8px; border-top:1px solid var(--border-soft); }
+  .member .admin select, .member .admin input{ width:100%; font-size:12.5px; padding:6px 8px; border-radius:6px; background: var(--bg); border:1px solid var(--border); color: var(--ink-light); }
+  .member .admin .row-acts{ justify-content:center; }
+  .btn.sm{ font-size:12px; padding:5px 9px; }
+  .newmember{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; align-items:end; max-width:760px; padding:12px; border:1px dashed var(--border); border-radius:10px; }
+  .newmember label{ display:grid; gap:4px; font-size:11.5px; color: var(--ink-dim); }
+  .newmember input, .newmember select{ width:100%; font-size:13px; padding:7px 9px; border-radius:6px; background: var(--bg); border:1px solid var(--border); color: var(--ink-light); }
+  .okbox{ border:1px solid #3d5c3d; background:#1b2a1d; color:#bfe3c0; border-radius:8px; padding:9px 12px; font-size:13px; max-width:760px; }
+  .okbox code{ font-family: var(--font-mono); font-size:14px; background:#0f1a10; padding:2px 6px; border-radius:4px; color:#e2f5e2; }
 
-  /* ---------- Duel-uitdaging: rechtsklik-menu + inkomende-banner ---------- */
-  #cc-context-menu{
-    position:fixed; z-index:60; background: var(--panel); border:1px solid var(--border);
-    border-radius:7px; padding:4px; box-shadow:0 10px 24px rgba(0,0,0,0.45);
-  }
-  .cc-context-item{
-    display:block; width:100%; text-align:left; white-space:nowrap; font-size:13px;
-    color: var(--ink-light); background:none; border:none; padding:8px 12px; border-radius:5px; cursor:pointer;
-    font-family: var(--font-ui);
-  }
+
+  /* Chat */
+  #chat{ display:flex; flex-direction:column; border-left:1px solid var(--border); background:#191423; min-height:0; }
+  #chat h3{ font-family: var(--font-display); color: var(--gold-soft); font-size:15px; font-weight:normal; margin:0; padding:16px 14px 8px; }
+  #chat-body{ flex:1; overflow-y:auto; padding:0 14px; font-size:12.5px; line-height:1.5; color: var(--ink-muted); }
+  #chat-body .e{ margin:0 0 5px; word-break:break-word; }
+  #chat-body .tm{ color: var(--ink-dim); margin-right:5px; font-size:10.5px; }
+  #chat-body .s{ color: var(--gold-soft); font-weight:600; }
+  #chat-body .empty{ color: var(--ink-dim); font-style:italic; }
+  #chat-form{ display:flex; gap:6px; padding:10px 14px 14px; border-top:1px solid var(--border-soft); }
+  #chat-input{ flex:1; min-width:0; font-size:13px; padding:8px 9px; border-radius:5px; background: var(--bg); border:1px solid var(--border); color: var(--ink-light); }
+
+  /* Uitdagingen */
+  #cc-context-menu{ position:fixed; z-index:60; background: var(--panel); border:1px solid var(--border); border-radius:7px; padding:4px; box-shadow:0 10px 24px rgba(0,0,0,0.45); }
+  .cc-context-item{ display:block; width:100%; text-align:left; white-space:nowrap; font-size:13px; color: var(--ink-light); background:none; border:none; padding:8px 12px; border-radius:5px; cursor:pointer; font-family: var(--font-ui); }
   .cc-context-item:hover{ background:#2a2338; }
-  #cc-challenge-banner{
-    position:fixed; top:14px; left:50%; transform:translateX(-50%); z-index:70;
-    display:flex; align-items:center; gap:14px; flex-wrap:wrap; max-width:90vw;
-    background: linear-gradient(180deg,#2f2743,#251f38); border:1px solid var(--gold);
-    border-radius:10px; padding:12px 16px; box-shadow:0 12px 28px rgba(0,0,0,0.5);
-    font-size:13.5px; color: var(--gold-soft);
-  }
-  .cc-challenge-banner-actions{ display:flex; gap:8px; }
-  #cc-challenge-status{
-    position:fixed; top:14px; left:50%; transform:translateX(-50%); z-index:69;
-    background: var(--panel); border:1px solid var(--border-soft); border-radius:8px;
-    padding:8px 14px; font-size:12.5px; color: var(--ink-muted);
-  }
-  #cc-challenge-status.ok{ color:#7fbf7f; border-color:#3d5c3d; }
-  #cc-challenge-status.err{ color:#e08a8a; border-color:#5c3d3d; }
-  #cc-challenge-status.busy{ color: var(--gold-soft); border-color: var(--border); }
+  #cc-challenge-banner{ position:fixed; top:14px; left:50%; transform:translateX(-50%); z-index:70; display:flex; align-items:center; gap:14px; flex-wrap:wrap; max-width:90vw;
+    background: linear-gradient(180deg,#2f2743,#251f38); border:1px solid var(--gold); border-radius:10px; padding:12px 16px; box-shadow:0 12px 28px rgba(0,0,0,0.5); font-size:13.5px; color: var(--gold-soft); }
+  #cc-challenge-status{ position:fixed; top:14px; left:50%; transform:translateX(-50%); z-index:69; background: var(--panel); border:1px solid var(--border-soft); border-radius:8px; padding:8px 14px; font-size:12.5px; color: var(--ink-muted); }
+  #cc-challenge-status.ok{ color:#7fbf7f; border-color:#3d5c3d; } #cc-challenge-status.err{ color:#e08a8a; border-color:#5c3d3d; } #cc-challenge-status.busy{ color: var(--gold-soft); }
 
-  /* ---------- Raaf-aankondiging ---------- */
-  #cc-raven-widget{ position:relative; }
-  #cc-raven-btn{
-    position:relative; width:52px; height:52px; border-radius:50%;
-    background: linear-gradient(160deg, #241d33, #1a1524); border:1px solid var(--border-soft);
-    display:flex; align-items:center; justify-content:center; font-size:24px; cursor:pointer;
-    transition: border-color .15s, background .15s;
-  }
-  #cc-raven-btn:hover{ border-color: var(--gold); background:#2a2338; }
-  #cc-raven-badge{
-    position:absolute; top:-3px; right:-3px; width:18px; height:18px; border-radius:50%;
-    background:#a1364a; border:1.5px solid #15121c; color:#fff; font-size:10px; font-weight:bold;
-    align-items:center; justify-content:center; font-family: var(--font-mono);
-  }
-  #cc-raven-panel{
-    flex-direction:column; gap:10px; margin-top:12px; padding:14px;
-    background: var(--panel-2); border:1px solid var(--border-soft); border-radius:8px; max-width:420px;
-  }
-  #cc-raven-panel label{ font-size:11px; text-transform:uppercase; letter-spacing:0.5px; color: var(--ink-dim); }
-  #cc-raven-panel textarea{
-    background: var(--bg); border:1px solid var(--border); color: var(--ink-light);
-    padding:8px 10px; border-radius:5px; font-size:13px; font-family: var(--font-ui); resize:vertical;
-  }
-  .cc-raven-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
-  .cc-raven-toggle{ display:flex; align-items:center; gap:6px; font-size:12px; text-transform:none; letter-spacing:normal; color: var(--ink-muted); cursor:pointer; }
-  .cc-raven-toggle input{ width:14px; height:14px; accent-color:#a1364a; }
-  .cc-raven-meta{ font-size:10.5px; color: var(--ink-dim); margin:0; font-style:italic; }
 
-  /* ---------- Rudimentair forum ---------- */
-  #cc-forum{ display:flex; flex-direction:column; gap:10px; }
-  #cc-forum-header{ display:flex; align-items:center; justify-content:space-between; }
-  #cc-forum-header h3{ font-family: var(--font-display); color: var(--gold-soft); font-size:15px; margin:0; }
-  .cc-forum-header-actions{ display:flex; align-items:center; gap:6px; }
-  .cc-sync-indicator{ font-size:10.5px; color: var(--gold-soft); font-style:italic; opacity:0; transition: opacity .15s; }
-  .cc-sync-indicator.dirty{ opacity:1; }
-  #cc-forum-body{ display:flex; flex-direction:column; }
-  .cc-forum-empty{ color: var(--ink-dim); font-size:12.5px; font-style:italic; margin:4px 0; }
-  #cc-forum-sublist{ display:flex; flex-direction:column; gap:8px; }
-  .cc-forum-sub-row{
-    display:flex; align-items:center; justify-content:space-between; gap:8px;
-    padding:10px 12px; background: var(--panel-2); border:1px solid var(--border-soft); border-radius:7px;
-  }
-  .cc-forum-sub-main{ flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; cursor:pointer; }
-  .cc-forum-sub-name{ font-size:13px; color: var(--ink-light); font-weight:600; }
-  .cc-forum-sub-meta{ font-size:10.5px; color: var(--ink-dim); }
-  #cc-forum-thread{ display:flex; flex-direction:column; gap:10px; }
-  .cc-forum-thread-head{ display:flex; align-items:center; gap:10px; }
-  .cc-forum-thread-title{ font-family: var(--font-display); color: var(--gold-soft); font-size:14px; }
-  .cc-forum-posts{ display:flex; flex-direction:column; gap:8px; max-height:340px; overflow-y:auto; }
-  .cc-forum-post{ padding:9px 11px; background: var(--panel-2); border:1px solid var(--border-soft); border-radius:7px; }
-  .cc-forum-post-head{ display:flex; align-items:center; gap:8px; margin-bottom:4px; }
-  .cc-forum-post-author{ font-size:11.5px; color: var(--gold-soft); font-weight:600; }
-  .cc-forum-post-time{ font-size:10px; color: var(--ink-dim); flex:1; }
-  .cc-forum-post-text{ font-size:12.5px; color: var(--ink-light); line-height:1.5; white-space:pre-wrap; word-break:break-word; }
-  .cc-forum-post-row{ display:flex; flex-direction:column; gap:6px; }
-  .cc-forum-post-row textarea{
-    background: var(--bg); border:1px solid var(--border); color: var(--ink-light);
-    padding:8px 10px; border-radius:5px; font-size:12.5px; font-family: var(--font-ui); resize:vertical;
-  }
+  /* ---------- Dialogen (keuzemenu, thread) ---------- */
+  dialog.pop{ border:1px solid var(--border); border-radius:14px; background: var(--panel); color: var(--ink-light); padding:0; width:min(960px,94vw); max-height:88vh;
+    box-shadow:0 24px 60px rgba(0,0,0,.55); }
+  dialog.pop[open]{ display:flex; flex-direction:column; }
+  dialog.pop::backdrop{ background:rgba(10,7,16,.6); }
+  .pop-head{ display:flex; align-items:flex-start; gap:12px; padding:16px 18px 10px; border-bottom:1px solid var(--border-soft); }
+  .pop-head h2{ font-family: var(--font-display); font-weight:normal; color: var(--gold-soft); font-size:21px; margin:0; flex:1; min-width:0; }
+  .pop-head .sub{ display:block; font: 12px var(--font-ui); color: var(--ink-dim); margin-top:3px; }
+  .x{ background:none; border:1px solid transparent; color: var(--ink-dim); font-size:18px; border-radius:6px; width:36px; height:36px; cursor:pointer; }
+  .x:hover{ border-color: var(--border); color: var(--ink-light); }
+  .pop-body{ overflow:auto; padding:14px 18px 18px; }
+  .tabs{ display:flex; gap:6px; flex-wrap:wrap; }
+  .tab{ border:1px solid var(--border-soft); background: var(--panel-2); color: var(--ink-muted); border-radius:16px; padding:6px 13px; font-size:12.5px; cursor:pointer; text-decoration:none; }
+  .tab[aria-selected=true]{ border-color: var(--gold); color: var(--gold-soft); background:#2a2338; }
+  .tab:hover{ border-color: var(--gold); }
+  .picklist{ display:grid; gap:5px; margin-top:12px; max-height:52vh; overflow:auto; }
+  .pick{ display:grid; grid-template-columns:26px minmax(0,1fr) auto; gap:10px; align-items:center; text-align:left; padding:8px 10px; border-radius:8px;
+    border:1px solid var(--border-soft); background: var(--panel-2); color: var(--ink-light); cursor:pointer; font: 13px var(--font-ui); }
+  .pick:hover, .pick:focus-visible{ border-color: var(--gold); }
+  .pick small{ color: var(--ink-dim); font-size:11.5px; }
+  .pick .cnt{ color:#8fbf8a; font-size:11.5px; white-space:nowrap; }
+  .field{ width:100%; font-size:14px; padding:9px 10px; border-radius:6px; background: var(--bg); border:1px solid var(--border); color: var(--ink-light); font-family: var(--font-ui); }
+  textarea.field{ resize:vertical; min-height:70px; line-height:1.45; }
 
-  #cr-toolbar{
-    display:flex; align-items:center; gap:12px; flex-wrap:wrap;
-    padding-bottom:16px; margin-bottom:16px; border-bottom:1px solid var(--border-soft);
-  }
-  #cr-toolbar .spacer{ flex:1; }
-  #cr-room-label{ font-family: var(--font-display); color: var(--gold-soft); font-size:15px; }
-  #cr-count{ font-size:12px; color: var(--ink-dim); }
+  .thread{ display:grid; grid-template-columns:minmax(0,300px) minmax(0,1fr); gap:20px; align-items:start; }
+  .thread .obj{ position:sticky; top:0; }
+  .thread .obj .card-frame{ transform-origin:top left; }
+  .notes{ display:grid; gap:9px; }
+  .note{ background: var(--panel-2); border:1px solid var(--border-soft); border-radius:9px; padding:9px 11px; }
+  .note .meta{ display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; font-size:11.5px; color: var(--ink-dim); }
+  .note .meta b{ color: var(--gold-soft); font-size:12.5px; }
+  .note .meta .sp{ flex:1; }
+  .note .txt{ white-space:pre-wrap; overflow-wrap:anywhere; font-size:13.5px; line-height:1.5; margin-top:4px; }
+  .note .tools button{ background:none; border:1px solid transparent; color: var(--ink-dim); border-radius:6px; cursor:pointer; font-size:13px; padding:2px 6px; }
+  .note .tools button:hover{ border-color: var(--border); color: var(--ink-light); }
+  .compose{ display:grid; gap:6px; margin-top:4px; }
+  .row-acts{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .warn-box{ border:1px solid #5c3d3d; background:#2a1a20; color:#e8b0b8; border-radius:8px; padding:8px 11px; font-size:12.5px; }
 
-  #cr-peers{
-    display:flex; flex-wrap:wrap; gap:14px; align-content:flex-start;
-  }
-  .cr-peer-card{
-    width:150px; padding:14px 10px; display:flex; flex-direction:column; align-items:center; gap:8px;
-    background: var(--panel-2); border:1px solid var(--border-soft); border-radius:10px;
-    text-align:center;
-  }
-  .cr-peer-avatar{
-    width:52px; height:52px; border-radius:50%; display:flex; align-items:center; justify-content:center;
-    background: linear-gradient(160deg, #3d2c10, #221808); border:2px solid var(--gold);
-    font-family: var(--font-display); font-size:20px; color: var(--gold-soft);
-    position:relative;
-  }
-  .cr-peer-avatar.speaking{ box-shadow: 0 0 0 3px rgba(143,191,138,0.5); border-color:#8fbf8a; }
-  .cr-peer-avatar .cr-mute-badge{
-    position:absolute; bottom:-3px; right:-3px; width:18px; height:18px; border-radius:50%;
-    background:#2a1a20; border:1px solid #a1364a; display:flex; align-items:center; justify-content:center;
-    font-size:9px; color:#e79aaa;
-  }
-  .cr-hat-canvas{ width:100%; height:100%; border-radius:50%; display:block; }
-  .cr-peer-name{ font-size:12px; color: var(--ink-light); word-break:break-word; }
-  .cr-peer-status{ font-size:10px; color: var(--ink-dim); }
-  .cr-peer-status.ok{ color:#8fbf8a; }
-  .cr-peer-status.err{ color:#e79aaa; }
-  .cr-self-card{ border-color: var(--gold); }
-  .cr-self-card .cr-peer-avatar{ border-color: var(--gold-soft); }
+  /* ---------- Documenten (spelregels, roadmap) ---------- */
+  .doc{ font-size:14px; line-height:1.6; color: var(--ink-light); max-width:78ch; }
+  .doc h1,.doc h2,.doc h3,.doc h4{ font-family: var(--font-display); font-weight:normal; color: var(--gold-soft); line-height:1.2; margin:1.2em 0 .4em; }
+  .doc h1{ font-size:24px; } .doc h2{ font-size:19px; } .doc h3{ font-size:16px; } .doc h4{ font-size:14px; }
+  .doc p, .doc ul, .doc ol{ margin:.5em 0; } .doc code{ font-family: var(--font-mono); font-size:12.5px; background:#15121c; padding:1px 4px; border-radius:3px; }
+  .doc table{ border-collapse:collapse; width:100%; font-size:12.5px; margin:.7em 0; display:block; overflow-x:auto; }
+  .doc th, .doc td{ border:1px solid var(--border-soft); padding:5px 7px; text-align:left; vertical-align:top; }
+  .doc th{ color: var(--gold-soft); background:#1d1828; }
+  .doc blockquote{ border-left:3px solid var(--gold); margin:.6em 0; padding:2px 12px; color: var(--ink-muted); }
+  .doc hr{ border:0; border-top:1px solid var(--border-soft); margin:1.2em 0; }
+  .doc a{ color: var(--gold-soft); }
+  #lib{ display:flex; flex-direction:column; gap:12px; }
+  .toc{ display:flex; gap:6px; flex-wrap:wrap; }
+  .arch-filters{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .arch-filters select, .arch-filters input{ font-size:13px; padding:7px 9px; border-radius:6px; background: var(--bg); border:1px solid var(--border); color: var(--ink-light); }
+  @media (max-width: 760px){ .thread{ grid-template-columns:1fr; } .thread .obj{ position:static; } }
 
-  #cr-empty-hint{ color: var(--ink-dim); font-size:13px; font-style:italic; padding:12px 2px; }
-
-  /* ---------- Chat binnen de zaal ---------- */
-  #cr-chat-panel{
-    margin-top:18px; padding-top:14px; border-top:1px solid var(--border-soft);
-    display:flex; flex-direction:column; gap:8px; max-width:520px;
-  }
-  #cr-chat-body{
-    max-height:220px; overflow-y:auto; font-size:12px; line-height:1.5; color: var(--ink-muted);
-    background: rgba(0,0,0,0.15); border:1px solid var(--border-soft); border-radius:6px; padding:8px 10px;
-  }
-  #cr-chat-body .cr-chat-empty{ color: var(--ink-dim); font-style:italic; }
-  #cr-chat-body .cr-chat-entry{ margin:0 0 4px; word-break:break-word; }
-  #cr-chat-body .cr-chat-time{ color: var(--ink-dim); margin-right:5px; font-size:10.5px; }
-  #cr-chat-body .cr-chat-sender{ color: var(--gold-soft); font-weight:600; }
-  .cr-chat-inputrow{ display:flex; gap:6px; }
-  .cr-chat-inputrow input{
-    flex:1; min-width:0; font-size:12.5px; padding:7px 9px; border-radius:5px;
-    background: var(--bg); border:1px solid var(--border); color: var(--ink-light);
-  }
-
-  @media (max-width: 720px){
-    #view-council{ flex-direction:column; }
-    #cc-sidebar{ width:auto; flex:0 0 auto; border-right:none; border-bottom:1px solid var(--border); max-height:none; }
-    #cc-main{ padding:16px; }
-  }
+  @media (max-width: 1000px){ #house{ grid-template-columns:1fr; grid-template-rows:minmax(0,1fr) auto; } #chat{ border-left:none; border-top:1px solid var(--border); max-height:260px; } }
+  @media (max-width: 680px){ #topbar{ flex-wrap:wrap; } #chips{ order:3; flex-basis:100%; overflow-x:auto; flex-wrap:nowrap; } #maphint{ display:none; } }
 </style>
 </head>
 <body>
@@ -261,7 +208,6 @@
     <div class="login-sigil">⟡</div>
     <h2>Wizards — Wizard Council</h2>
     <p class="login-sub">Log in om verder te gaan.</p>
-
     <div id="login-form-fields">
       <label for="login-username">Naam</label>
       <input type="text" id="login-username" placeholder="Je accountnaam" autocomplete="username">
@@ -269,9 +215,7 @@
       <input type="password" id="login-password" placeholder="Je wachtwoord" autocomplete="current-password">
       <button class="btn primary" id="btn-login">Inloggen</button>
     </div>
-
     <div id="login-status"></div>
-
     <div id="login-lastedit" style="display:none;">
       <p id="login-lastedit-text"></p>
       <button class="btn primary" id="btn-login-continue">Verdergaan</button>
@@ -279,1311 +223,1099 @@
   </div>
 </div>
 
-<div id="drive-bar">
-  <span id="drive-user-label"></span>
-  <span id="drive-status"></span>
-</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+            <radialGradient id="g-tableWood" cx="35%" cy="30%" r="75%"><stop offset="0%" stop-color="#8a5a34"/><stop offset="55%" stop-color="#6b4423"/><stop offset="100%" stop-color="#482c17"/></radialGradient>
+            <linearGradient id="g-chairWood" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5c3a20"/><stop offset="100%" stop-color="#3a2411"/></linearGradient>
+            <g id="chair"><rect x="-32" y="-26" width="46" height="52" rx="10" fill="url(#g-chairWood)" stroke="#20130a" stroke-width="2"/><rect x="10" y="-30" width="15" height="60" rx="6" fill="#4a2e17" stroke="#20130a" stroke-width="2"/><rect x="-25" y="-19" width="28" height="38" rx="7" fill="#7a5330" opacity="0.55"/></g>
+          
+            <pattern id="g-tiles" width="80" height="80" patternUnits="userSpaceOnUse"><rect width="80" height="80" fill="#3b3346"/><rect x="2" y="2" width="76" height="76" rx="4" fill="#453c52"/></pattern>
+            <radialGradient id="g-stone" cx="40%" cy="35%" r="70%"><stop offset="0%" stop-color="#a39a8a"/><stop offset="100%" stop-color="#6d665a"/></radialGradient>
+            <g id="pchair"><use href="#chair" transform="scale(1.25)"/></g>
+          
+            <linearGradient id="g-velvet" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7a2a3a"/><stop offset="100%" stop-color="#43141f"/></linearGradient>
+            <g id="armchair"><rect x="-40" y="-36" width="62" height="72" rx="16" fill="url(#g-velvet)" stroke="#1c0a0f" stroke-width="3"/><rect x="14" y="-42" width="22" height="84" rx="9" fill="#5a1d2a" stroke="#1c0a0f" stroke-width="3"/><rect x="-40" y="-44" width="58" height="14" rx="6" fill="#5a1d2a"/><rect x="-40" y="30" width="58" height="14" rx="6" fill="#5a1d2a"/></g>
+          
+</defs></svg>
+
+<div id="drive-bar"><span id="drive-user-label"></span><span id="drive-status"></span></div>
 
 <div id="cc-challenge-banner" style="display:none;">
   <span id="cc-challenge-banner-text"></span>
-  <div class="cc-challenge-banner-actions">
+  <div style="display:flex;gap:8px">
     <button type="button" class="btn primary" id="cc-challenge-accept">Aanvaarden</button>
     <button type="button" class="btn btn-subtle" id="cc-challenge-decline">Weigeren</button>
   </div>
 </div>
 <div id="cc-challenge-status" style="display:none;"></div>
 
-<div id="view-council">
-  <aside id="cc-sidebar">
-    <div id="cc-sidebar-header">
-      <h2>🎙️ Wizard Council</h2>
-      <p id="cc-lobby-status" class="cc-status">Verbinden met de server…</p>
+<div id="house">
+  <main id="main">
+    <header id="topbar">
+      <div class="brand"><h1>Wizard Council</h1><span id="cc-lobby-status">Verbinden met de server…</span></div>
+      <nav id="chips" aria-label="Naar een kamer"></nav>
+      <div id="raven">
+        <button type="button" id="raven-btn" title="De raaf: wat er laatst live ging" aria-expanded="false">🐦‍⬛<span id="raven-badge"></span></button>
+        <div id="raven-panel" hidden>
+          <h3 class="sec" style="margin:0 0 10px">De raaf brengt nieuws</h3>
+          <ul class="scroll-list" id="raven-list-panel"></ul>
+        </div>
+      </div>
+      <div id="gear">
+        <button type="button" class="x" id="cc-btn-advanced-toggle" title="Server-adres" aria-label="Server-adres">⚙</button>
+        <div id="cc-advanced-panel" style="display:none;">
+          <label for="cc-server-url">Server-adres (ws:// of wss://)</label>
+          <input type="text" id="cc-server-url" placeholder="wss://wizards-arena.onrender.com">
+          <button type="button" class="btn btn-subtle" id="cc-btn-server-apply">Toepassen &amp; herverbinden</button>
+        </div>
+      </div>
+    </header>
+    <div id="voicebar" hidden>
+      <span id="voice-label">🎙️</span><span class="sp"></span>
+      <button type="button" class="btn sm" id="btn-locate" title="Toon mijn plaats op de kaart">🎯</button>
+      <button type="button" class="btn sm" id="btn-mute" title="Je eigen microfoon aan/uit">🎤 Dempen</button>
+      <button type="button" class="btn sm" id="btn-deafen" title="Inkomend geluid van iedereen aan/uit">🔇 Iedereen dempen</button>
+      <button type="button" class="btn sm danger" id="btn-standup">Opstaan</button>
     </div>
-
-    <a id="cc-library" href="https://drive.google.com/drive/folders/14FnbhHbL9L1AjpOSwn9rqIxyLI7ESlGQ?usp=sharing" target="_blank" rel="noopener noreferrer" title="Open de bibliotheek — gedeelde Drive-map">
-      <div id="cc-library-icon">
-        <svg viewBox="0 0 44 44" xmlns="http://www.w3.org/2000/svg">
-          <!-- gestapelde grimoires -->
-          <rect x="7" y="30" width="30" height="6" rx="1" fill="#3d2c10" stroke="#c9a24b" stroke-width="1"/>
-          <rect x="9" y="24" width="26" height="6" rx="1" fill="#2a2338" stroke="#8f7fae" stroke-width="1"/>
-          <rect x="8" y="18" width="28" height="6" rx="1" fill="#442038" stroke="#c9a24b" stroke-width="1"/>
-          <line x1="12" y1="33" x2="32" y2="33" stroke="#c9a24b" stroke-width="0.6" opacity="0.6"/>
-          <line x1="13" y1="27" x2="31" y2="27" stroke="#e2c583" stroke-width="0.6" opacity="0.6"/>
-          <line x1="12" y1="21" x2="32" y2="21" stroke="#c9a24b" stroke-width="0.6" opacity="0.6"/>
-          <!-- occult oog-sigil op bovenste boek -->
-          <g transform="translate(22,13)">
-            <circle r="7.5" fill="#191423" stroke="#c9a24b" stroke-width="1"/>
-            <path d="M -4.5 0 Q 0 -3.6 4.5 0 Q 0 3.6 -4.5 0 Z" fill="none" stroke="#e2c583" stroke-width="0.9"/>
-            <circle r="1.6" fill="#e2c583"/>
-          </g>
-        </svg>
+    <div id="map" tabindex="0" aria-label="Plattegrond van het huis. Sleep om rond te kijken, scroll of gebruik + en − om te zoomen.">
+      <svg id="castle" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"><g id="art"></g><g id="live"></g></svg>
+      <div id="zoom">
+        <button type="button" data-zoom="in" title="Inzoomen" aria-label="Inzoomen">+</button>
+        <button type="button" data-zoom="out" title="Uitzoomen" aria-label="Uitzoomen">−</button>
+        <button type="button" data-zoom="fit" title="Heel het huis" aria-label="Heel het huis">⤢</button>
       </div>
-      <div id="cc-library-text">
-        <span id="cc-library-title">Bibliotheek</span>
-        <span id="cc-library-sub">gedeelde grimoires — opent in Drive</span>
-      </div>
-    </a>
-
-    <div id="cc-room-list"><!-- 5 hardcoded zalen, ingevuld door JS --></div>
-
-    <div id="cc-advanced">
-      <button type="button" class="btn btn-subtle" id="cc-btn-advanced-toggle">Server-adres wijzigen</button>
-      <div id="cc-advanced-panel" style="display:none;">
-        <label for="cc-server-url">Server-adres (ws:// of wss://)</label>
-        <input type="text" id="cc-server-url" placeholder="wss://wizards-arena.onrender.com">
-        <button type="button" class="btn btn-subtle" id="cc-btn-server-apply">Toepassen &amp; herverbinden</button>
-      </div>
+      <div id="maphint">Sleep om rond te kijken · scroll om te zoomen · klik op een vrije stoel om te gaan zitten · klik op voorwerpen (boekenrek, lessenaar, spiegel, raaf…)<button type="button" class="x" id="maphint-x" aria-label="Verbergen">✕</button></div>
     </div>
+  </main>
+
+  <aside id="chat" aria-label="Chat">
+    <h3>Gefluister door het huis</h3>
+    <div id="chat-body"></div>
+    <form id="chat-form" autocomplete="off">
+      <input id="chat-input" placeholder="Iets zeggen tegen iedereen…" maxlength="500" aria-label="Chatbericht">
+      <button class="btn btn-subtle" type="submit">Stuur</button>
+    </form>
   </aside>
-
-  <div id="cc-main">
-    <div id="cc-placeholder">
-      <div id="cc-table-section">
-        <h3>Wie is er online?</h3>
-        <div id="cc-table-wrap">
-          <svg id="cc-meeting-table" viewBox="0 0 1700 1100" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <radialGradient id="cc-tableWood" cx="35%" cy="30%" r="75%">
-                <stop offset="0%" stop-color="#8a5a34"/>
-                <stop offset="55%" stop-color="#6b4423"/>
-                <stop offset="100%" stop-color="#482c17"/>
-              </radialGradient>
-              <linearGradient id="cc-chairWood" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#5c3a20"/>
-                <stop offset="100%" stop-color="#3a2411"/>
-              </linearGradient>
-              <g id="cc-chairShape">
-                <rect x="-32" y="-26" width="46" height="52" rx="10" fill="url(#cc-chairWood)" stroke="#20130a" stroke-width="2"/>
-                <rect x="10" y="-30" width="15" height="60" rx="6" fill="#4a2e17" stroke="#20130a" stroke-width="2"/>
-                <rect x="-25" y="-19" width="28" height="38" rx="7" fill="#7a5330" opacity="0.55"/>
-              </g>
-            </defs>
-            <ellipse cx="850" cy="550" rx="278" ry="182" fill="#000" opacity="0.28"/>
-            <use href="#cc-chairShape" transform="translate(1228,550) rotate(0)"/>
-            <use href="#cc-chairShape" transform="translate(1117.3,750.1) rotate(45)"/>
-            <use href="#cc-chairShape" transform="translate(850,833) rotate(90)"/>
-            <use href="#cc-chairShape" transform="translate(582.7,750.1) rotate(135)"/>
-            <use href="#cc-chairShape" transform="translate(472,550) rotate(180)"/>
-            <use href="#cc-chairShape" transform="translate(582.7,349.9) rotate(225)"/>
-            <use href="#cc-chairShape" transform="translate(850,267) rotate(270)"/>
-            <use href="#cc-chairShape" transform="translate(1117.3,349.9) rotate(315)"/>
-            <ellipse cx="850" cy="550" rx="270" ry="175" fill="url(#cc-tableWood)" stroke="#2e1c0d" stroke-width="7"/>
-            <ellipse cx="850" cy="550" rx="215" ry="139" fill="none" stroke="#000000" stroke-opacity="0.14" stroke-width="2"/>
-            <ellipse cx="850" cy="550" rx="150" ry="97" fill="none" stroke="#000000" stroke-opacity="0.12" stroke-width="2"/>
-            <ellipse cx="850" cy="550" rx="85" ry="55" fill="none" stroke="#000000" stroke-opacity="0.10" stroke-width="2"/>
-          </svg>
-          <div id="cc-table-seats"></div>
-        </div>
-        <p id="cc-table-empty">Nog niemand anders online.</p>
-      </div>
-
-      <div id="cc-raven-widget">
-        <button type="button" id="cc-raven-btn" title="Aankondigingen">
-          <span id="cc-raven-icon">🐦‍⬛</span>
-          <span id="cc-raven-badge">1</span>
-        </button>
-        <div id="cc-raven-panel">
-          <label for="cc-raven-text">Aankondiging (voor iedereen zichtbaar en aanpasbaar)</label>
-          <textarea id="cc-raven-text" rows="4" placeholder="Bv. Nieuwe versie op de gedeelde Drive gezet — even bijwerken!"></textarea>
-          <div class="cc-raven-row">
-            <label class="cc-raven-toggle"><input type="checkbox" id="cc-raven-active"> Rode bolletje laten oplichten</label>
-            <button type="button" class="btn btn-subtle" id="cc-raven-save">Opslaan</button>
-          </div>
-          <p id="cc-raven-meta" class="cc-raven-meta"></p>
-        </div>
-      </div>
-
-      <div id="cc-forum">
-        <div id="cc-forum-header">
-          <h3>📜 Forum</h3>
-          <div class="cc-forum-header-actions">
-            <span id="cc-sync-indicator" class="cc-sync-indicator"></span>
-            <button type="button" class="btn btn-subtle" id="cc-forum-save" title="Opslaan naar Drive (raaf + forum)">💾</button>
-            <button type="button" class="btn btn-subtle" id="cc-forum-refresh" title="Laden vanaf Drive (raaf + forum + hoeden) — kaarten blijven ongemoeid">🔄</button>
-            <button type="button" class="btn btn-subtle" id="cc-forum-new-sub">+ Subforum</button>
-          </div>
-        </div>
-        <div id="cc-forum-body">
-          <div id="cc-forum-sublist"></div>
-          <div id="cc-forum-thread"></div>
-        </div>
-      </div>
-    </div>
-
-    <div id="council-room" style="display:none;">
-      <div id="cr-toolbar">
-        <span id="cr-room-label"></span>
-        <span id="cr-count"></span>
-        <div class="spacer"></div>
-        <button type="button" class="btn" id="cr-btn-mute" title="Zet je eigen microfoon aan/uit">🎤 Dempen</button>
-        <button type="button" class="btn" id="cr-btn-deafen" title="Zet inkomend geluid van iedereen aan/uit">🔇 Iedereen dempen</button>
-        <button type="button" class="btn danger" id="cr-btn-leave">Verlaat de zaal</button>
-      </div>
-      <div id="cr-peers"></div>
-      <div id="cr-empty-hint" style="display:none;">Nog niemand anders hier — wachten tot er iemand joint.</div>
-
-      <div id="cr-chat-panel">
-        <div id="cr-chat-body"></div>
-        <div class="cr-chat-inputrow">
-          <input type="text" id="cr-chat-input" placeholder="Bericht in deze zaal…" autocomplete="off">
-          <button type="button" class="btn btn-subtle" id="cr-chat-send">Stuur</button>
-        </div>
-      </div>
-    </div>
-  </div>
 </div>
 
+<dialog class="pop" id="dlg-lib" aria-labelledby="lib-h">
+  <div class="pop-head"><h2 id="lib-h">📚 De bibliotheek<span class="sub">Duizenden grimoires, waarvan er zeker elf gelezen zijn.</span></h2><button type="button" class="x" data-close="dlg-lib" aria-label="Sluiten">✕</button></div>
+  <div class="pop-body" id="lib">
+    <div class="tabs" role="tablist" aria-label="Bibliotheek">
+      <button type="button" class="tab" role="tab" data-lib="spelregels">📖 Spelregels</button>
+      <button type="button" class="tab" role="tab" data-lib="roadmap">🗺️ Roadmap</button>
+      <button type="button" class="tab" role="tab" data-lib="archief">🗄️ Archief van de tafel</button>
+    </div>
+    <div id="lib-content"></div>
+  </div>
+</dialog>
+<dialog class="pop" id="dlg-members" aria-labelledby="members-h">
+  <div class="pop-head"><h2 id="members-h">📜 Het ledenregister<span class="sub">Wie er vandaag aanwezig is. Wie er vandaag afwezig is, wordt elders besproken.</span></h2><button type="button" class="x" data-close="dlg-members" aria-label="Sluiten">✕</button></div>
+  <div class="pop-body">
+    <p class="hint" id="me-line"></p>
+    <div id="member-admin"></div>
+    <div class="members" id="members"></div>
+    <p class="hint" style="margin-top:12px">Daag iemand die in het huis is uit voor een duel; het antwoord verschijnt bovenaan, waar je ook bent.
+      High Wizards beheren de leden en hun rollen; Wizards bewaren kaarten; Apprentices spelen, vergaderen en schrijven notities.</p>
+  </div>
+</dialog>
+<dialog class="pop" id="dlg-guests" aria-labelledby="guests-h" style="width:min(560px,94vw)">
+  <div class="pop-head"><h2 id="guests-h">🪶 Het gastenboek<span class="sub">Wie er in het huis is, en waar.</span></h2><button type="button" class="x" data-close="dlg-guests" aria-label="Sluiten">✕</button></div>
+  <div class="pop-body"><div class="who-list" id="who-list"></div></div>
+</dialog>
+
+<dialog class="pop" id="dlg-pick" aria-labelledby="pick-h"></dialog>
+<dialog class="pop" id="dlg-thread" aria-labelledby="thread-h"></dialog>
+
 <script src="shared/hat-avatar.js"></script>
+<script src="shared/rules-text.js"></script>
+<script src="shared/rules-glossary.js"></script>
+<script src="shared/card-render.js"></script>
+<script src="shared/council-castle.js"></script>
 <script src="shared/drive-auth.js"></script>
 <script>
 (function(){
   "use strict";
-
   // ==========================================================================
-  // Wizards — Wizard Council (voice-chat module met 5 vaste zalen)
+  // Wizard Council — het herenhuis (docs/specificaties/Council-specificatie.md, fase A)
   //
-  // Herkomst: dit bestand verving een oudere council.html met een digitaal
-  // prikbord, ledenlijst en regelgeving-naslagwerk — geen van die
-  // functionaliteiten werd in de praktijk gebruikt. De oude versie staat
-  // bewaard in Legacy ("council (voor voice-chat herwerking) <datum>.html")
-  // voor het geval er later nog iets uit gerecupereerd moet worden.
-  //
-  // 2026-08-16 herwerking: vrij invulbare roomcodes vervangen door 5
-  // hardcoded zalen (ROOMS hieronder), zodat spelers niet meer vooraf een
-  // roomcode moeten afspreken. Om te kunnen tonen wie er al in welke zaal
-  // zit vóór je zelf joint, blijft de WebSocket-verbinding nu als "lobby"
-  // open zodra je bent ingelogd — pas bij het effectief kiezen van een zaal
-  // wordt de microfoon gevraagd en een RTCPeerConnection-mesh opgezet.
-  // Zie server.js voor de bijhorende protocol-uitbreiding (name op join,
-  // "leave" om een zaal te verlaten zonder de socket te sluiten, en
-  // "rooms-info" voor de bezetting van alle zalen).
-  //
-  // Werking (mesh-WebRTC via de bestaande relay-server, zie server.js):
-  //   1) Bij inloggen verbindt de client met de relay-server (lobby), zonder
-  //      een zaal te joinen — dit voedt enkel de sidebar met bezetting.
-  //   2) Bij het kiezen van een zaal stuurt de client "join" (met room +
-  //      eigen naam). De server geeft een uniek peer-id + de lijst van reeds
-  //      aanwezige peers (met naam) terug. Voor elk van die peers zet DEZE
-  //      client (de nieuw binnenkomende) een RTCPeerConnection + offer op —
-  //      zo initieert altijd maar één kant per paar, geen dubbele offers.
-  //   3) Nieuw binnenkomende peers worden aan bestaande clients gemeld via
-  //      "peer-joined" (naam + puur informatief voor de RTC-kant); die maken
-  //      pas een RTCPeerConnection aan zodra de bijhorende offer binnenkomt.
-  //   4) SDP/ICE worden gericht (via een "to"-veld) door de server
-  //      doorgestuurd — de server begrijpt de inhoud niet, enkel de routing.
-  //   5) "peer-left" ruimt de bijhorende RTCPeerConnection en het
-  //      audio-element op. Zelf een zaal verlaten stuurt "leave" — de socket
-  //      blijft open zodat de lobby-sidebar bezetting van andere zalen blijft
-  //      tonen.
-  //
-  // Bewuste keuze / aandachtspunt: dit is een volledige mesh (elke deelnemer
-  // heeft een rechtstreekse verbinding met elke andere deelnemer). Dat werkt
-  // prima voor een kleine groep (~2-6 spelers per zaal) maar schaalt niet
-  // naar veel meer — elke extra deelnemer betekent voor iedereen een extra
-  // uitgaande audiostroom. Voor deze speelgroep (getest met 5 man, 5 zalen
-  // voor spreiding/pseudoprivacy) is dat geen probleem; mocht een zaal sterk
-  // groeien, dan is een SFU (bv. LiveKit/mediasoup) een logische volgende
-  // stap, maar dat is voor nu bewust niet gebouwd.
-  //
-  // Tweede aandachtspunt: enkel STUN (Google's publieke server) wordt
-  // gebruikt, geen TURN. Voor de meeste thuis-/mobiele netwerken volstaat
-  // dat, maar bij sommige restrictieve netwerken (bv. bedrijfs-wifi met
-  // symmetrische NAT) lukt directe peer-to-peer verbinding soms niet. Zie
-  // je iemand permanent op "verbinden..." blijven staan, dan is een
-  // (gratis) TURN-server (bv. via metered.ca of Twilio) de volgende stap.
+  // Verbinding: één WebSocket naar de relay (relay-server/server.js, sectie "Council v2"). Na het verbinden meldt de
+  // client zich aan met "council-hello" (naam + tabblad-id). De server stuurt "council-state": wie er in het huis is
+  // (één regel per persoon) en wie waar zit. Alles wat je op het scherm ziet, volgt uit die toestand.
+  // Zitten: "seat-take"/"seat-leave". Voice volgt uit de toestand (reconcileVoice): zit je met DEZE verbinding op een
+  // plaats, dan join je de room COUNCIL-<PLAATS> en bouw je een WebRTC-mesh met wie daar zit (zelfde signalering als
+  // voorheen: de nieuwkomer stuurt de offers). Rondkijken in een andere kamer verandert daar niets aan.
+  // Chat: "house-chat", één kanaal voor het hele huis, vluchtig.
+  // De raaf: de laatste vijf commits van de gepubliceerde repo, via de publieke GitHub-API.
   // ==========================================================================
 
   const ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
-
   const CC_SETTINGS_KEY = "wizards_council_voice_settings_v2";
   const CC_DEFAULT_SERVER_URL = "wss://wizards-arena.onrender.com";
+  const RAVEN_REPO = "droomvis/wizards-mobile";
+  const RAVEN_SEEN_KEY = "wizards_raven_seen_v1";
+  const RAVEN_CACHE_KEY = "wizards_raven_cache_v1";
 
-  // 5 hardcoded zalen — vaste roomcodes, geen afspraak vooraf nodig. Vijf
-  // stuks voor spreiding van de peers en wat pseudoprivacy (bv. als 2
-  // spelers apart een match spelen).
   const ROOMS = [
-    { code: "WIZARDS-COUNCIL-1", label: "Zaal 1" },
-    { code: "WIZARDS-COUNCIL-2", label: "Zaal 2" },
-    { code: "WIZARDS-COUNCIL-3", label: "Zaal 3" },
-    { code: "WIZARDS-COUNCIL-4", label: "Zaal 4" },
-    { code: "WIZARDS-COUNCIL-5", label: "Zaal 5" }
+    { id: "hal", icon: "🚪", name: "Hal" },
+    { id: "tafel", icon: "🕯️", name: "Vergaderzaal", place: "tafel" },
+    { id: "bibliotheek", icon: "📚", name: "Bibliotheek", place: "bibliotheek" },
+    { id: "patio", icon: "🌿", name: "Patio", place: "patio" },
+    { id: "ledenzaal", icon: "🖼️", name: "Galerij" },
+    { id: "vestiaire", icon: "🎩", name: "Vestiaire" }
   ];
+  const PLACE_LABEL = { tafel: "aan de vergadertafel", patio: "op de patio", bibliotheek: "in de bibliotheek" };
 
-  function loadCcSettings(){
-    try {
-      const saved = JSON.parse(localStorage.getItem(CC_SETTINGS_KEY) || "{}");
-      return { serverUrl: saved.serverUrl || CC_DEFAULT_SERVER_URL };
-    } catch (e){ return { serverUrl: CC_DEFAULT_SERVER_URL }; }
+  const esc = s => String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  const $ = id => document.getElementById(id);
+  function hhmm(ts){ const d = new Date(ts); return String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0"); }
+  function tabId(){
+    try { let id = sessionStorage.getItem("wizards_council_tab"); if (!id){ id = "t_" + Math.random().toString(36).slice(2,10); sessionStorage.setItem("wizards_council_tab", id); } return id; }
+    catch (e){ return "t_" + Math.random().toString(36).slice(2,10); }
   }
 
-  function saveCcSettings(serverUrl){
-    try { localStorage.setItem(CC_SETTINGS_KEY, JSON.stringify({ serverUrl })); }
-    catch (e){ /* opslag onbeschikbaar — negeren */ }
-  }
-
-  function escapeHtml(str){
-    return String(str == null ? "" : str).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-  }
-
-  // Kleine lokale id-generator (cfr. peerId-stijl in server.js) — enkel
-  // gebruikt voor forum-subfora/posts, die toch een unieke sleutel nodig
-  // hebben zodra ze in de gedeelde Drive-JSON belanden.
-  function uidLocal(){
-    return "id_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-  }
-
-  function nowTimeStrLocal(ts){
-    const d = ts ? new Date(ts) : new Date();
-    return d.getHours().toString().padStart(2, "0") + ":" + d.getMinutes().toString().padStart(2, "0");
-  }
-
-  // ---------- Sessie-state ----------
-  let ccSocket = null;
-  let lobbyConnected = false;
-  let ccIntentionalClose = false;
-  let ccReconnectTimer = null;
+  // ---------- Toestand ----------
+  let ccSocket = null, connected = false, ccIntentionalClose = false, ccReconnectTimer = null;
   let ccServerUrl = CC_DEFAULT_SERVER_URL;
-  let myPeerId = null;
-  let myName = "Speler";
-  // Vergadertafel: volledige online-lijst van de server (presence-info),
-  // ongeacht zaal. Vaste stoelposities (% van #cc-table-wrap), overeenkomstig
-  // de 8 <use>-transforms in de SVG (viewBox 1700x1100).
-  let presencePeers = [];
-  const CC_SEAT_POSITIONS = [
-    { left: 72.24, top: 50.00 },
-    { left: 65.72, top: 68.19 },
-    { left: 50.00, top: 75.73 },
-    { left: 34.28, top: 68.19 },
-    { left: 27.76, top: 50.00 },
-    { left: 34.28, top: 31.81 },
-    { left: 50.00, top: 24.27 },
-    { left: 65.72, top: 31.81 }
-  ];
-  // Duel-uitdaging: op elk moment hoogstens één lopende uitdaging per
-  // richting (simpel gehouden, cfr. "niet superfancy").
-  let outgoingChallenge = null; // { peerId, name, timeoutId }
-  let incomingChallenge = null; // { peerId, name }
-  let currentRoom = null;      // roomcode waar we nu effectief in zitten, of null (enkel lobby)
-  let roomsInfo = {};          // roomcode -> [{peerId, name}, ...] — bezetting van ALLE zalen
-  let localStream = null;
-  let micMuted = false;
-  let deafened = false;
-
-  // Chatberichten van de zaal waar ik nu in zit — puur lokaal, in-memory,
-  // gevoed door de relay-server ("room-chat"/"room-chat-history"); wordt
-  // geleegd bij elke nieuwe join/leave (zie ccJoinRoom/ccLeaveRoom).
-  let roomChatMessages = [];
-
-  // ---------- Raaf-aankondiging + forum: Drive-gesynchroniseerde state ----------
-  // Zelfde principe als hat-avatar.js: de volledige Drive-dataset (opgehaald
-  // bij login) krijgt gewoon twee extra top-level velden ("ravenNotice" en
-  // "forum") die de bestaande Google Apps Script-backend niet kent maar wel
-  // gewoon bewaart en teruggeeft ("onbekende velden blijven bewaard"). Geen
-  // backend-wijziging nodig. driveData/drivePassword worden hier bijgehouden
-  // zodat de raaf/forum-functies zelf kunnen fetchen+wegschrijven, los van
-  // de voice-chat-logica hierboven.
-  let driveData = null;
-  let drivePassword = null;
-  let forumOpenSubId = null; // welk subforum momenteel open staat, of null (lijstweergave)
-
-  function defaultRavenNotice(){ return { text: "", active: false, updatedBy: "", updatedAt: null }; }
-  function defaultForum(){ return { subforums: [] }; }
-
-  function getRavenNotice(){
-    return (driveData && driveData.ravenNotice) ? driveData.ravenNotice : defaultRavenNotice();
-  }
-  function getForum(){
-    return (driveData && driveData.forum && Array.isArray(driveData.forum.subforums)) ? driveData.forum : defaultForum();
-  }
-
-  // ---- Gedeelde save/load-knoppen (raaf + forum + hoeden) ----
-  // Vervangt de vroegere semilive forum-sync/raven-sync-broadcast over de
-  // WebSocket-relay (bleek niet betrouwbaar te lopen) door een simpel,
-  // expliciet paar: 💾 schrijft de huidige lokale raaf/forum-staat naar
-  // Drive, 🔄 haalt de meest actuele raaf/forum/hoeden-staat van Drive op
-  // en vervangt daarmee de lokale staat. Forum-schrijfacties (subforum
-  // aanmaken/verwijderen, bericht plaatsen/verwijderen) passen voortaan
-  // enkel nog de lokale driveData aan (zie createSubforum e.a. hieronder) —
-  // pas een klik op 💾 zet dat effectief op Drive.
-  let councilDirty = false;
-
-  function markCouncilDirty(){
-    councilDirty = true;
-    const el = document.getElementById("cc-sync-indicator");
-    if (el){ el.textContent = "● niet-opgeslagen wijzigingen"; el.classList.add("dirty"); }
-  }
-  function markCouncilClean(){
-    councilDirty = false;
-    const el = document.getElementById("cc-sync-indicator");
-    if (el){ el.textContent = ""; el.classList.remove("dirty"); }
-  }
-
-  function currentRavenFromForm(){
-    const textEl = document.getElementById("cc-raven-text");
-    const activeEl = document.getElementById("cc-raven-active");
-    const existing = getRavenNotice();
-    return {
-      text: textEl ? textEl.value : existing.text,
-      active: activeEl ? activeEl.checked : existing.active,
-      updatedBy: myName,
-      updatedAt: Date.now()
-    };
-  }
-
-  // 💾 Opslaan: doet eerst een "stille" ververs-fetch (dezelfde fetch-merge-
-  // write als voorheen), zodat we nooit blind over een collectie-/hoeden-
-  // wijziging van een ander heen schrijven — enkel ravenNotice en forum
-  // worden overschreven met de lokale staat, al de rest komt gewoon uit de
-  // verse fetch mee.
-  async function saveCouncilData(){
-    if (!drivePassword){ alert("Niet ingelogd."); return; }
-    const btns = [document.getElementById("cc-forum-save"), document.getElementById("cc-raven-save")].filter(Boolean);
-    const origTexts = btns.map(b => b.textContent);
-    btns.forEach(b => { b.disabled = true; b.textContent = "Opslaan…"; });
-    const ravenNotice = currentRavenFromForm();
-    const forum = getForum();
-    try {
-      const fresh = await DriveAuth.fetchFullSync(drivePassword);
-      const merged = Object.assign({}, fresh, { ravenNotice, forum });
-      const res = await DriveAuth.postSave(drivePassword, merged);
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.error) throw new Error((data && data.error) || "Wegschrijven mislukt");
-      driveData = merged;
-      markCouncilClean();
-      renderRavenWidget();
-      renderForumSublist();
-    } catch (e){
-      alert("Kon niet opslaan: " + (e && e.message ? e.message : e));
-    }
-    btns.forEach((b, i) => { b.disabled = false; b.textContent = origTexts[i]; });
-  }
-
-  // 🔄 Laden: haalt ravenNotice/forum/hats vers op en vervangt daarmee enkel
-  // die drie stukken lokale state — de lokaal geladen collectie (kaarten)
-  // wordt hier zelfs niet bijgehaald, laat staan overschreven. Bij nog
-  // niet-opgeslagen lokale wijzigingen eerst bevestigen, want dit gooit die weg.
-  async function loadCouncilData(){
-    if (!drivePassword){ alert("Niet ingelogd."); return; }
-    if (councilDirty && !confirm("Je hebt nog niet-opgeslagen wijzigingen in de raaf/het forum. Toch laden en deze verliezen?")) return;
-    const btn = document.getElementById("cc-forum-refresh");
-    if (btn) btn.disabled = true;
-    try {
-      const fresh = await DriveAuth.fetchFullSync(drivePassword);
-      driveData = Object.assign({}, driveData || {}, {
-        ravenNotice: fresh.ravenNotice,
-        forum: fresh.forum,
-        hats: fresh.hats
-      });
-      if (window.HatAvatar && fresh.hats) HatAvatar.setHats(fresh.hats);
-      markCouncilClean();
-      renderRavenWidget(true);
-      renderForumSublist();
-      renderPeers();
-      renderMeetingTable();
-    } catch (e){
-      alert("Kon niet laden: " + (e && e.message ? e.message : e));
-    }
-    if (btn) btn.disabled = false;
-  }
-
-  // ---- Raaf-aankondiging: rendering + opslaan ----
-  let ravenPanelOpen = false;
-
-  function renderRavenWidget(force){
-    const notice = getRavenNotice();
-    const badge = document.getElementById("cc-raven-badge");
-    if (badge) badge.style.display = notice.active ? "flex" : "none";
-    const textEl = document.getElementById("cc-raven-text");
-    const activeEl = document.getElementById("cc-raven-active");
-    const metaEl = document.getElementById("cc-raven-meta");
-    // Niet overschrijven terwijl iemand net aan het typen is in het veld —
-    // behalve bij een expliciete 🔄 Laden-klik (force), die mag wel degelijk
-    // de invoer vervangen door de verse Drive-stand.
-    if (textEl && (force || document.activeElement !== textEl)) textEl.value = notice.text || "";
-    if (activeEl) activeEl.checked = !!notice.active;
-    if (metaEl){
-      metaEl.textContent = notice.updatedBy
-        ? `Laatst aangepast door ${notice.updatedBy}` + (notice.updatedAt ? ` op ${new Date(notice.updatedAt).toLocaleString("nl-BE")}.` : ".")
-        : "Nog geen aankondiging geplaatst.";
-    }
-  }
-
-  // ---- Forum: rendering ----
-  function renderForumSublist(){
-    const forum = getForum();
-    const listWrap = document.getElementById("cc-forum-sublist");
-    const threadWrap = document.getElementById("cc-forum-thread");
-    if (!listWrap || !threadWrap) return;
-
-    if (forumOpenSubId){
-      listWrap.style.display = "none";
-      threadWrap.style.display = "flex";
-      renderForumThread();
-      return;
-    }
-    listWrap.style.display = "flex";
-    listWrap.style.flexDirection = "column";
-    threadWrap.style.display = "none";
-    listWrap.innerHTML = "";
-
-    if (forum.subforums.length === 0){
-      listWrap.innerHTML = `<p class="cc-forum-empty">Nog geen subfora — maak er hierboven één aan.</p>`;
-      return;
-    }
-    forum.subforums.forEach(sf => {
-      const row = document.createElement("div");
-      row.className = "cc-forum-sub-row";
-      row.innerHTML = `
-        <div class="cc-forum-sub-main">
-          <span class="cc-forum-sub-name">${escapeHtml(sf.name)}</span>
-          <span class="cc-forum-sub-meta">${sf.posts.length} bericht${sf.posts.length === 1 ? "" : "en"} — door ${escapeHtml(sf.createdBy || "iemand")}</span>
-        </div>
-        <button type="button" class="btn btn-subtle cc-forum-sub-delete" title="Subforum verwijderen (en alle berichten erin)">🗑</button>
-      `;
-      row.querySelector(".cc-forum-sub-main").addEventListener("click", () => { forumOpenSubId = sf.id; renderForumSublist(); });
-      row.querySelector(".cc-forum-sub-delete").addEventListener("click", (e) => {
-        e.stopPropagation();
-        if (!confirm(`Subforum "${sf.name}" en alle berichten erin verwijderen?`)) return;
-        deleteSubforum(sf.id);
-      });
-      listWrap.appendChild(row);
-    });
-  }
-
-  function renderForumThread(){
-    const forum = getForum();
-    const sf = forum.subforums.find(s => s.id === forumOpenSubId);
-    const wrap = document.getElementById("cc-forum-thread");
-    if (!wrap) return;
-    if (!sf){ forumOpenSubId = null; renderForumSublist(); return; }
-
-    wrap.innerHTML = `
-      <div class="cc-forum-thread-head">
-        <button type="button" class="btn btn-subtle" id="cc-forum-back">← Terug</button>
-        <span class="cc-forum-thread-title">${escapeHtml(sf.name)}</span>
-      </div>
-      <div class="cc-forum-posts"></div>
-      <div class="cc-forum-post-row">
-        <textarea id="cc-forum-post-text" rows="2" placeholder="Schrijf een bericht…"></textarea>
-        <button type="button" class="btn primary" id="cc-forum-post-send">Plaats</button>
-      </div>
-    `;
-    const postsWrap = wrap.querySelector(".cc-forum-posts");
-    if (sf.posts.length === 0){
-      postsWrap.innerHTML = `<p class="cc-forum-empty">Nog geen berichten in dit subforum.</p>`;
-    } else {
-      sf.posts.forEach(p => {
-        const el = document.createElement("div");
-        el.className = "cc-forum-post";
-        el.innerHTML = `
-          <div class="cc-forum-post-head">
-            <span class="cc-forum-post-author">${escapeHtml(p.author || "Speler")}</span>
-            <span class="cc-forum-post-time">${escapeHtml(new Date(p.createdAt).toLocaleString("nl-BE"))}</span>
-            <button type="button" class="btn btn-subtle cc-forum-post-delete" title="Verwijder bericht">✕</button>
-          </div>
-          <div class="cc-forum-post-text">${escapeHtml(p.text)}</div>
-        `;
-        el.querySelector(".cc-forum-post-delete").addEventListener("click", () => {
-          if (!confirm("Dit bericht verwijderen?")) return;
-          deleteForumPost(sf.id, p.id);
-        });
-        postsWrap.appendChild(el);
-      });
-    }
-    wrap.querySelector("#cc-forum-back").addEventListener("click", () => { forumOpenSubId = null; renderForumSublist(); });
-    wrap.querySelector("#cc-forum-post-send").addEventListener("click", () => {
-      const ta = wrap.querySelector("#cc-forum-post-text");
-      const val = ta.value;
-      if (!val || !val.trim()) return;
-      addForumPost(sf.id, val.trim());
-    });
-  }
-
-  // ---- Forum: schrijfacties ----
-  // Puur lokale mutaties van driveData.forum — gebeurt niet meer meteen op
-  // Drive (dat gaf net het lost-update-risico bij twee zowat-gelijktijdige
-  // schrijvingen, en vergde de vroegere retry/verify-omweg). Pas een klik op
-  // 💾 (saveCouncilData) zet de lokale forum-staat effectief op Drive, na een
-  // stille ververs-fetch zodat andere velden (collectie, hoeden, ...) niet
-  // verloren gaan. Zolang je niet opslaat, zie je je eigen wijzigingen wel
-  // meteen (lokaal), maar staan ze nog niet voor anderen klaar — vandaar de
-  // "niet-opgeslagen wijzigingen"-indicator naast de knoppen.
-  function createSubforum(name){
-    const sub = { id: uidLocal(), name, createdBy: myName, createdAt: Date.now(), posts: [] };
-    const forum = getForum();
-    driveData = Object.assign({}, driveData || {}, { forum: { subforums: forum.subforums.concat([sub]) } });
-    forumOpenSubId = sub.id;
-    markCouncilDirty();
-    renderForumSublist();
-  }
-
-  function deleteSubforum(id){
-    const forum = getForum();
-    driveData = Object.assign({}, driveData || {}, { forum: { subforums: forum.subforums.filter(s => s.id !== id) } });
-    if (forumOpenSubId === id) forumOpenSubId = null;
-    markCouncilDirty();
-    renderForumSublist();
-  }
-
-  function addForumPost(subId, text){
-    const post = { id: uidLocal(), author: myName, text, createdAt: Date.now() };
-    const forum = getForum();
-    driveData = Object.assign({}, driveData || {}, { forum: { subforums: forum.subforums.map(s => s.id === subId
-      ? Object.assign({}, s, { posts: s.posts.concat([post]) })
-      : s) } });
-    markCouncilDirty();
-    renderForumThread();
-  }
-
-  function deleteForumPost(subId, postId){
-    const forum = getForum();
-    driveData = Object.assign({}, driveData || {}, { forum: { subforums: forum.subforums.map(s => s.id === subId
-      ? Object.assign({}, s, { posts: s.posts.filter(p => p.id !== postId) })
-      : s) } });
-    markCouncilDirty();
-    renderForumThread();
-  }
-
-  // ---- Chat binnen de zaal: rendering + versturen ----
-  function renderRoomChat(){
-    const el = document.getElementById("cr-chat-body");
-    if (!el) return;
-    el.innerHTML = roomChatMessages.length
-      ? roomChatMessages.map(m => `<p class="cr-chat-entry"><span class="cr-chat-time">${escapeHtml(nowTimeStrLocal(m.time))}</span><span class="cr-chat-sender">${escapeHtml(m.name || "Speler")}:</span> ${escapeHtml(m.text)}</p>`).join("")
-      : `<span class="cr-chat-empty">Nog geen berichten in deze zaal.</span>`;
-    requestAnimationFrame(() => { el.scrollTop = el.scrollHeight; });
-  }
-
-  function sendRoomChatMessage(text){
-    if (!currentRoom) return;
-    ccSend({ type: "room-chat", text: text.trim() });
-  }
-
-  // peerId -> naam, opgebouwd zodra we een naam leren kennen (via "joined"
-  // of "peer-joined") — nodig omdat een RTCPeerConnection pas lazily wordt
-  // aangemaakt bij het binnenkomen van een offer, maar de naam eerder gekend is.
+  let myPeerId = null, myName = "Speler", drivePassword = null;
+  let state = { places: { tafel: 8, patio: 4, bibliotheek: 4 }, members: [], seats: {}, table: [] };
+  let chat = [];
+  let voiceRoom = null;          // room waarin we voice gejoind hebben (of aan het joinen zijn)
+  let localStream = null, micMuted = false, deafened = false;
+  let outgoingChallenge = null, incomingChallenge = null;
+  let raven = { commits: [], error: null };
   const knownPeerNames = new Map();
+  const peers = new Map();       // peerId -> { pc, audioEl, name, speaking, connState }
 
-  // peerId -> { pc: RTCPeerConnection, audioEl: HTMLAudioElement, name: string,
-  //             speaking: bool, connState: string }
-  const peers = new Map();
+  // ---------- Afgeleiden ----------
+  function mySeatId(){ for (const id in state.seats) if (state.seats[id].name === myName) return id; return null; }
+  function placeOf(seatId){ return seatId ? seatId.split("-")[0] : null; }
+  function voiceRoomOf(place){ return "COUNCIL-" + place.toUpperCase(); }
+  function seatsIn(place){ const n = state.places[place] || 0; return Array.from({ length: n }, (_, i) => place + "-" + i); }
+  function whereText(seatId, away){ if (!seatId) return "loopt rond"; return (PLACE_LABEL[placeOf(seatId)] || seatId) + (away ? " (even weg)" : ""); }
 
-  function ccSetLobbyStatus(text, cls){
-    const el = document.getElementById("cc-lobby-status");
-    if (!el) return;
-    el.textContent = text;
-    el.className = "cc-status" + (cls ? " " + cls : "");
+  // ---------- Rendering ----------
+  function drawHat(canvas, name){ if (!canvas || !window.HatAvatar) return; try { HatAvatar.renderCircle(canvas, HatAvatar.getConfig(name)); } catch (e){ /* decoratief */ } }
+
+  function renderVoicebar(){
+    const id = mySeatId(), bar = $("voicebar");
+    if (!id){ bar.hidden = true; return; }
+    bar.hidden = false;
+    const own = state.seats[id] && state.seats[id].peerId === myPeerId;
+    const n = peers.size, ok = [...peers.values()].filter(p => p.connState === "connected").length;
+    $("voice-label").textContent = own
+      ? `🎙️ Je zit ${PLACE_LABEL[placeOf(id)]}` + (n ? ` · ${ok}/${n} verbonden` : " · nog alleen") + (localStream ? "" : " · zonder microfoon (je luistert mee)")
+      : `🎙️ Je zit ${PLACE_LABEL[placeOf(id)]}, maar vanuit een ander venster. Klik op je plaats om ze hierheen te halen.`;
+    $("btn-mute").disabled = !own || !localStream;
+    $("btn-deafen").disabled = !own;
+    $("btn-mute").textContent = micMuted ? "🔇 Ontdempen" : "🎤 Dempen";
+    $("btn-mute").classList.toggle("toggled", micMuted);
+    $("btn-deafen").textContent = deafened ? "🔈 Iedereen ontdempen" : "🔇 Iedereen dempen";
+    $("btn-deafen").classList.toggle("toggled", deafened);
   }
 
-  function showRoomView(show){
-    document.getElementById("cc-placeholder").style.display = show ? "none" : "flex";
-    document.getElementById("council-room").style.display = show ? "flex" : "none";
+  function speakingPeer(peerId){ const p = peerId && peers.get(peerId); return !!(p && p.speaking); }
+
+  function renderChips(){
+    const mine = placeOf(mySeatId());
+    $("chips").innerHTML = ROOMS.map(r => {
+      const ids = r.place ? seatsIn(r.place) : [];
+      const n = ids.filter(id => state.seats[id]).length;
+      return `<button type="button" class="chip${r.place && r.place === mine ? " mine" : ""}" data-room="${r.id}" title="Naar ${esc(r.name)}">${r.icon} ${esc(r.name)}${r.place ? `<b>${n}/${ids.length}</b>` : ""}</button>`;
+    }).join("");
   }
 
-  // ---------- Microfoon ----------
-  async function ensureLocalStream(){
-    if (localStream) return localStream;
-    localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-    return localStream;
+  // ---------- Hoeden als afbeelding (voor in de SVG) ----------
+  const hatCache = new Map();
+  function hatHref(name){
+    if (!window.HatAvatar) return "";
+    let cfg; try { cfg = HatAvatar.getConfig(name); } catch (e){ return ""; }
+    const key = name + "|" + JSON.stringify(cfg);
+    if (hatCache.has(key)) return hatCache.get(key);
+    const c = document.createElement("canvas"); c.width = 112; c.height = 112;
+    let url = "";
+    try { HatAvatar.renderCircle(c, cfg); url = c.toDataURL("image/png"); } catch (e){ url = ""; }
+    hatCache.set(key, url);
+    return url;
   }
 
-  function applyMicMuteState(){
-    if (!localStream) return;
-    localStream.getAudioTracks().forEach(t => { t.enabled = !micMuted; });
-    const btn = document.getElementById("cr-btn-mute");
-    if (btn){
-      btn.textContent = micMuted ? "🔇 Ontdempen" : "🎤 Dempen";
-      btn.classList.toggle("toggled", micMuted);
-    }
+  // ---------- De levende laag van de kaart: stoelen, tafel, portretten, spiegel, raaf ----------
+  function nameTag(x, y, label, cls){
+    const w = Math.max(44, label.length * 8.2 + 16);
+    return `<g class="tag ${cls || ""}"><rect x="${x - w / 2}" y="${y}" width="${w}" height="24" rx="7"/><text x="${x}" y="${y + 17}" font-size="15">${esc(label)}</text></g>`;
+  }
+  function seatSvg(id, x, y){
+    const s = state.seats[id], R = 36;
+    if (!s) return `<g class="seat free" data-seat="${id}" role="button" tabindex="0" aria-label="Vrije plaats: neem plaats"><title>Neem plaats</title>
+      <circle class="hit" cx="${x}" cy="${y}" r="${R + 4}"/><circle class="ring" cx="${x}" cy="${y}" r="${R}"/><text class="plus" x="${x}" y="${y + 12}">+</text></g>`;
+    const isMine = s.name === myName, own = isMine && s.peerId === myPeerId;
+    const speaking = speakingPeer(s.peerId) || (own && selfSpeaking);
+    const title = isMine ? (own ? "Jij — klik om op te staan" : "Jij, vanuit een ander venster — klik om hierheen te halen") : `${s.name}${s.away ? " (even weg)" : ""} — klik om uit te dagen`;
+    const cls = "seat taken" + (isMine ? " mine" : "") + (s.away ? " away" : "") + (speaking ? " speaking" : "");
+    const href = hatHref(s.name);
+    return `<g class="${cls}" data-seat="${id}" role="button" tabindex="0" aria-label="${esc(title)}"><title>${esc(title)}</title>
+      <circle cx="${x}" cy="${y}" r="${R}" fill="#15121c"/>${href ? `<image href="${href}" x="${x - R}" y="${y - R}" width="${2 * R}" height="${2 * R}" clip-path="url(#clipSeat)"/>` : ""}
+      <circle class="ring" cx="${x}" cy="${y}" r="${R}"/>${own && micMuted ? `<text x="${x + 30}" y="${y + 34}" font-size="20">🔇</text>` : ""}
+      ${nameTag(x, y + R + 6, s.name + (isMine ? " (jij)" : ""))}</g>`;
+  }
+  function renderLive(){
+    const g = $("live"); if (!g || !window.CASTLE) return;
+    let out = `<defs><clipPath id="clipSeat" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath></defs>`;
+    // stoelen
+    ["tafel", "patio", "bibliotheek"].forEach(place => seatsIn(place).forEach((id, i) => { const p = CASTLE.SEATS[place][i]; if (p) out += seatSvg(id, p[0], p[1]); }));
+    // dingen op tafel, en het oog in het midden
+    const T = CASTLE.TABLE;
+    (state.table || []).forEach(t => {
+      const seatId = Object.keys(state.seats).find(id => id.startsWith("tafel-") && state.seats[id].name === t.name); if (!seatId) return;
+      const p = CASTLE.SEATS.tafel[Number(seatId.split("-")[1])]; if (!p) return;
+      const x = Math.round(T.cx + (p[0] - T.cx) * 0.6), y = Math.round(T.cy + (p[1] - T.cy) * 0.6);
+      const label = (t.num ? t.num + " " : "") + (t.title.length > 22 ? t.title.slice(0, 20) + "…" : t.title), w = Math.max(70, label.length * 7.6 + 18), n = noteCount(t);
+      const item = esc(JSON.stringify({ kind: t.kind, ref: t.ref, title: t.title, num: t.num || "" }));
+      out += `<g class="tobj${t.name === myName ? " mine" : ""}" data-item="${item}" role="button" tabindex="0" aria-label="${esc((KIND[t.kind] ? KIND[t.kind].label : "") + ": " + t.title + ", gelegd door " + t.name)}"><title>${esc(t.title)} — gelegd door ${esc(t.name)}. Klik voor de notities.</title>
+        <g transform="rotate(${t.kind === "kaart" ? -4 : 3} ${x} ${y})"><rect x="${x - w / 2}" y="${y - 22}" width="${w}" height="44" rx="4" fill="#efe6d1" stroke="${t.name === myName ? "#e2c583" : "#8f7d4f"}" stroke-width="${t.name === myName ? 3 : 1.5}"/>
+        <text x="${x}" y="${y - 4}" font-size="15">${KIND[t.kind] ? KIND[t.kind].icon : "?"}</text><text x="${x}" y="${y + 15}" font-size="12.5" style="fill:#2c2318">${esc(label)}</text></g>
+        ${n ? `<g class="badge"><circle cx="${x + w / 2 - 2}" cy="${y - 22}" r="11" fill="#3f6b4a"/><text x="${x + w / 2 - 2}" y="${y - 18}" font-size="12">${n}</text></g>` : ""}</g>`;
+    });
+    if (atTable()) out += `<g class="table-plus" role="button" tabindex="0" aria-label="${myTableItem() ? "Iets anders op tafel leggen" : "Iets op tafel leggen"}"><title>${myTableItem() ? "Iets anders op tafel leggen (vervangt wat je nu hebt liggen)" : "Iets op tafel leggen"}</title>
+      <circle cx="${T.cx}" cy="${T.cy}" r="34" fill="#15121c" stroke="#e2c583" stroke-width="3"/><path d="M${T.cx - 22} ${T.cy - 4} Q${T.cx} ${T.cy - 24} ${T.cx + 22} ${T.cy - 4} Q${T.cx} ${T.cy + 16} ${T.cx - 22} ${T.cy - 4}Z" fill="none" stroke="#e2c583" stroke-width="2.5"/>
+      <circle cx="${T.cx}" cy="${T.cy - 4}" r="7" fill="#e2c583"/><circle cx="${T.cx}" cy="${T.cy - 4}" r="2.8" fill="#15121c"/><path d="M${T.cx} ${T.cy + 14} v12 M${T.cx - 6} ${T.cy + 20} h12" stroke="#e2c583" stroke-width="2.5" stroke-linecap="round"/></g>`;
+    // portretten in de galerij: alle leden (of wie online is), kaars brandt bij wie in het huis is
+    const online = new Map(state.members.map(m => [m.name.toLowerCase(), m]));
+    const names = (members && members.length ? members.map(m => m.name) : []).concat(state.members.map(m => m.name)).filter((n, i, a) => a.findIndex(x => x.toLowerCase() === n.toLowerCase()) === i);
+    names.slice(0, CASTLE.PORTRAITS.length).forEach((name, i) => {
+      const [x, y] = CASTLE.PORTRAITS[i], on = online.get(name.toLowerCase()), href = hatHref(name);
+      out += `<g class="portrait" data-portrait="${esc(name)}" role="button" tabindex="0" aria-label="Portret van ${esc(name)}${on ? ", in het huis" : ""}"><title>${esc(name)}${on ? " — " + whereText(on.seat) + (name === myName ? "" : " (klik om uit te dagen)") : " — niet in het huis"}</title>
+        <rect x="${x - 30}" y="${y}" width="60" height="70" rx="3" fill="url(#gGold)" stroke="#6b4a12" stroke-width="2"/><rect x="${x - 23}" y="${y + 7}" width="46" height="46" fill="#2a2338"/>
+        ${href ? `<image href="${href}" x="${x - 21}" y="${y + 9}" width="42" height="42" opacity="${on ? 1 : .55}"/>` : ""}
+        <rect x="${x - 27}" y="${y + 56}" width="54" height="11" fill="#2c2318"/><text x="${x}" y="${y + 65}" font-size="9.5" style="fill:#e2c583;font-family:var(--font-ui)">${esc(name.length > 9 ? name.slice(0, 8) + "…" : name)}</text>
+        ${on ? `<circle cx="${x + 26}" cy="${y - 2}" r="8" fill="url(#gGlow)"/><circle cx="${x + 26}" cy="${y - 2}" r="3" fill="#ffd27a"/>` : ""}</g>`;
+    });
+    // je eigen hoed in de spiegel
+    const M = CASTLE.MIRROR, mh = hatHref(myName);
+    if (mh) out += `<image href="${mh}" x="${M.cx - 38}" y="${M.cy - 40}" width="76" height="76" opacity=".92" style="pointer-events:none"/>`;
+    // bolletje bij de raaf
+    const un = ravenUnseen();
+    if (un) out += `<g class="badge" style="pointer-events:none"><circle cx="${CASTLE.RAVEN.x + 34}" cy="${CASTLE.RAVEN.y - 26}" r="14" fill="#a1364a" stroke="#15121c" stroke-width="2"/><text x="${CASTLE.RAVEN.x + 34}" y="${CASTLE.RAVEN.y - 21}" font-size="14">${un}</text></g>`;
+    g.innerHTML = out;
+  }
+  const renderScenes = () => renderLive();
+
+  // ---------- Slepen en zoomen ----------
+  const vb = { x: 0, y: 0, w: 2400, h: 1560 };
+  let vbAnim = null;
+  function mapSize(){ const r = $("map").getBoundingClientRect(); return { w: Math.max(1, r.width), h: Math.max(1, r.height) }; }
+  function fitWidth(){ const m = mapSize(), W = CASTLE.W, H = CASTLE.H; return Math.max(W, H * m.w / m.h); } // vb.w waarbij het hele huis past
+  function applyVB(){
+    const m = mapSize(), maxW = fitWidth() * 1.05, minW = 480;
+    vb.w = Math.min(maxW, Math.max(minW, vb.w)); vb.h = vb.w * m.h / m.w;
+    const padX = vb.w * 0.25, padY = vb.h * 0.25;
+    vb.x = Math.min(CASTLE.W - vb.w + padX, Math.max(-padX, vb.x)); vb.y = Math.min(CASTLE.H - vb.h + padY, Math.max(-padY, vb.y));
+    if (vb.w >= CASTLE.W) vb.x = (CASTLE.W - vb.w) / 2;
+    if (vb.h >= CASTLE.H) vb.y = (CASTLE.H - vb.h) / 2;
+    $("castle").setAttribute("viewBox", `${vb.x.toFixed(1)} ${vb.y.toFixed(1)} ${vb.w.toFixed(1)} ${vb.h.toFixed(1)}`);
+  }
+  function toMap(clientX, clientY){ const r = $("map").getBoundingClientRect(); return { x: vb.x + (clientX - r.left) / r.width * vb.w, y: vb.y + (clientY - r.top) / r.height * vb.h }; }
+  function zoomAt(f, mx, my){ const nw = vb.w * f; const k = nw / vb.w; vb.x = mx - (mx - vb.x) * k; vb.y = my - (my - vb.y) * k; vb.w = nw; applyVB(); }
+  function animateTo(tx, ty, tw){
+    if (vbAnim) cancelAnimationFrame(vbAnim);
+    const m = mapSize(), from = { x: vb.x, y: vb.y, w: vb.w }, t0 = performance.now(), D = 320;
+    const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const step = now => {
+      const p = reduce ? 1 : Math.min(1, (now - t0) / D), e = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      vb.w = from.w + (tw - from.w) * e; vb.x = from.x + (tx - from.x) * e; vb.y = from.y + (ty - from.y) * e; applyVB();
+      if (p < 1) vbAnim = requestAnimationFrame(step);
+    };
+    vbAnim = requestAnimationFrame(step);
+  }
+  function zoomToBox(b, pad){
+    const m = mapSize(), [x, y, w, h] = b, P = pad == null ? 60 : pad;
+    const tw = Math.max(w + 2 * P, (h + 2 * P) * m.w / m.h), th = tw * m.h / m.w;
+    animateTo(x + w / 2 - tw / 2, y + h / 2 - th / 2, tw);
+  }
+  function zoomFit(){ const m = mapSize(), w = fitWidth(), h = w * m.h / m.w; animateTo((CASTLE.W - w) / 2, (CASTLE.H - h) / 2, w); }
+  let drag = null, dragMoved = false;
+  function initMap(){
+    $("art").innerHTML = CASTLE.build();
+    // Startbeeld: ruim rond de hal en de banketzaal (het huis is groter dan het scherm: rondkijken mag)
+    const m = mapSize(); vb.w = Math.min(fitWidth(), 1500); vb.h = vb.w * m.h / m.w; vb.x = 1210 - vb.w / 2; vb.y = 820 - vb.h / 2; applyVB();
+    const map = $("map");
+    map.addEventListener("pointerdown", e => {
+      if (e.button !== 0) return;
+      drag = { x: e.clientX, y: e.clientY, vx: vb.x, vy: vb.y, id: e.pointerId }; dragMoved = false;
+    });
+    map.addEventListener("pointermove", e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!dragMoved && Math.hypot(dx, dy) < 5) return;
+      if (!dragMoved){ dragMoved = true; map.classList.add("dragging"); try { map.setPointerCapture(e.pointerId); } catch (err){} }
+      const r = map.getBoundingClientRect();
+      vb.x = drag.vx - dx / r.width * vb.w; vb.y = drag.vy - dy / r.height * vb.h; applyVB();
+    });
+    const end = () => { drag = null; map.classList.remove("dragging"); };
+    map.addEventListener("pointerup", end); map.addEventListener("pointercancel", end);
+    // Een klik na het slepen telt niet als klik op een stoel of voorwerp
+    map.addEventListener("click", e => { if (dragMoved){ e.stopPropagation(); e.preventDefault(); dragMoved = false; } }, true);
+    map.addEventListener("wheel", e => { e.preventDefault(); const p = toMap(e.clientX, e.clientY); zoomAt(Math.exp(e.deltaY * 0.0015), p.x, p.y); }, { passive: false });
+    map.addEventListener("dblclick", e => { if (e.target.closest(".seat,.prop,.tobj,.portrait,.table-plus,#zoom,#maphint")) return; const p = toMap(e.clientX, e.clientY); zoomAt(0.6, p.x, p.y); });
+    map.addEventListener("keydown", e => {
+      if (e.target.closest && e.target.closest("[role=button]") && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); e.target.dispatchEvent(new MouseEvent("click", { bubbles: true })); return; }
+      const st = vb.w * 0.08;
+      if (e.key === "ArrowLeft"){ vb.x -= st; applyVB(); } else if (e.key === "ArrowRight"){ vb.x += st; applyVB(); }
+      else if (e.key === "ArrowUp"){ vb.y -= st; applyVB(); } else if (e.key === "ArrowDown"){ vb.y += st; applyVB(); }
+      else if (e.key === "+" || e.key === "="){ zoomAt(0.8, vb.x + vb.w / 2, vb.y + vb.h / 2); } else if (e.key === "-"){ zoomAt(1.25, vb.x + vb.w / 2, vb.y + vb.h / 2); }
+      else return;
+      e.preventDefault();
+    });
+    $("zoom").addEventListener("click", e => {
+      const b = e.target.closest("[data-zoom]"); if (!b) return;
+      if (b.dataset.zoom === "fit") zoomFit(); else zoomAt(b.dataset.zoom === "in" ? 0.75 : 1.33, vb.x + vb.w / 2, vb.y + vb.h / 2);
+    });
+    try { if (localStorage.getItem("wizards_council_maphint_v1")) $("maphint").hidden = true; } catch (e){}
+    $("maphint-x").addEventListener("click", () => { $("maphint").hidden = true; try { localStorage.setItem("wizards_council_maphint_v1", "1"); } catch (e){} });
+    new ResizeObserver(() => applyVB()).observe(map);
   }
 
-  function applyDeafenState(){
-    peers.forEach(p => { if (p.audioEl) p.audioEl.muted = deafened; });
-    const btn = document.getElementById("cr-btn-deafen");
-    if (btn){
-      btn.textContent = deafened ? "🔈 Iedereen ontdempen" : "🔇 Iedereen dempen";
-      btn.classList.toggle("toggled", deafened);
-    }
+  function renderWho(){
+    const rows = state.members.slice().sort((a, b) => a.name.localeCompare(b.name, "nl"));
+    $("who-list").innerHTML = rows.length ? rows.map(m => `<div class="who-row"><canvas width="34" height="34" data-hat="${esc(m.name)}"></canvas><span>${esc(m.name)}${m.name === myName ? " (jij)" : ""}</span><span class="where">${esc(whereText(m.seat, m.seat && state.seats[m.seat] && state.seats[m.seat].away))}</span></div>`).join("")
+      : `<p class="hint">${connected ? "Nog niemand in het huis." : "Nog niet verbonden met de server."}</p>`;
+    $("who-list").querySelectorAll("canvas[data-hat]").forEach(c => drawHat(c, c.dataset.hat));
   }
 
-  // ---------- RTCPeerConnection-beheer (het "mesh") ----------
+  // ---- Ledenzaal (fase C): de volledige ledenlijst uit het Apps Script, samen met wie nu in het huis is ----
+  const ROLE_LABEL = { highwizard: "High Wizard", wizard: "Wizard", apprentice: "Apprentice" };
+  let members = null, membersError = null, me = { name: "", role: null };
+  let memberUi = { add: { name: "", role: "apprentice", password: "" }, pw: null, pwValue: "", del: null, notice: null, busy: false };
+  const isHigh = () => me.role === "highwizard";
+  const WORDS = ["uil", "raaf", "vuur", "maan", "kruid", "draak", "toga", "staf", "nevel", "zwam", "ster", "brons", "kelk", "rune", "eik", "hoed"];
+  function genPassword(){ const a = new Uint32Array(3); crypto.getRandomValues(a); return WORDS[a[0] % WORDS.length] + "-" + WORDS[a[1] % WORDS.length] + "-" + (1000 + a[2] % 9000); }
+  async function loadMembers(){
+    try { const r = await api("membersList"); members = r.members || []; if (r.me) me = r.me; membersError = null; }
+    catch (e){ membersError = friendlyErr(e).replace("council-notities", "ledenlijst"); }
+    renderMembers(); renderLive();
+  }
+  async function memberDo(action, fields, notice){
+    if (memberUi.busy) return;
+    memberUi.busy = true; renderMembers();
+    try {
+      const r = await api(action, fields);
+      members = r.members || members; membersError = null; memberUi.notice = notice || null; return true;
+    } catch (e){ memberUi.notice = { err: friendlyErr(e) }; return false; }
+    finally { memberUi.busy = false; renderMembers(); }
+  }
+  function renderMembers(){
+    const ae = document.activeElement, fid = ae && ae.id && (ae.id.startsWith("ma-") || ae.id.startsWith("mp-")) ? ae.id : null;
+    const fsel = fid && ae.selectionStart != null ? [ae.selectionStart, ae.selectionEnd] : null;
+    renderMembersInner();
+    if (fid){ const f = $(fid); if (f){ f.focus({ preventScroll: true }); if (fsel) try { f.setSelectionRange(fsel[0], fsel[1]); } catch (e){} } }
+  }
+  function renderMembersInner(){
+    const online = new Map(state.members.map(m => [m.name.toLowerCase(), m]));
+    $("me-line").textContent = me.role ? `Je bent ${ROLE_LABEL[me.role] || me.role}.` : "";
+    // Beheer: nieuw lid + melding
+    const n = memberUi.notice;
+    let admin = "";
+    if (n) admin += n.err ? `<div class="warn-box" style="max-width:760px">${esc(n.err)}</div>`
+      : `<div class="okbox">${esc(n.text)}${n.password ? ` <code>${esc(n.password)}</code> <button type="button" class="btn sm" data-copy="${esc(n.password)}">Kopiëren</button>` : ""}</div>`;
+    if (isHigh()) admin += `<form class="newmember" id="member-add" autocomplete="off">
+        <label>Naam van het nieuwe lid<input id="ma-name" maxlength="40" value="${esc(memberUi.add.name)}" required></label>
+        <label>Rol<select id="ma-role">${Object.keys(ROLE_LABEL).map(r => `<option value="${r}"${memberUi.add.role === r ? " selected" : ""}>${ROLE_LABEL[r]}</option>`).join("")}</select></label>
+        <label>Wachtwoord (min. 8 tekens)<input id="ma-pw" value="${esc(memberUi.add.password)}" minlength="8" required></label>
+        <div class="row-acts"><button type="button" class="btn sm" data-genpw="ma-pw" title="Een leesbaar wachtwoord voorstellen">🎲</button><button class="btn primary" type="submit"${memberUi.busy ? " disabled" : ""}>Lid aanmaken</button></div>
+      </form>`;
+    $("member-admin").innerHTML = admin;
+    // Lijst: alle leden, plus wie online is zonder account in de lijst (oude Apps Script-versie)
+    let rows = (members || []).map(m => ({ name: m.name, role: m.role, known: true }));
+    state.members.forEach(m => { if (!rows.some(r => r.name.toLowerCase() === m.name.toLowerCase())) rows.push({ name: m.name, role: null, known: false }); });
+    rows.sort((a, b) => (a.name === myName ? -1 : b.name === myName ? 1 : a.name.localeCompare(b.name, "nl")));
+    const html = rows.map(m => {
+      const o = online.get(m.name.toLowerCase()), self = m.name === myName;
+      let adminHtml = "";
+      if (isHigh() && m.known){
+        if (memberUi.pw === m.name) adminHtml = `<div class="admin"><input id="mp-${esc(m.name)}" data-pwfor="${esc(m.name)}" value="${esc(memberUi.pwValue)}" placeholder="Nieuw wachtwoord" aria-label="Nieuw wachtwoord voor ${esc(m.name)}">
+            <div class="row-acts"><button type="button" class="btn sm" data-genpw="mp-${esc(m.name)}">🎲</button><button type="button" class="btn sm primary" data-pwsave="${esc(m.name)}"${memberUi.busy ? " disabled" : ""}>Bewaren</button><button type="button" class="btn sm btn-subtle" data-pwcancel>✕</button></div></div>`;
+        else if (memberUi.del === m.name) adminHtml = `<div class="admin"><span class="hint" style="text-align:center">${esc(m.name)} verwijderen? Die wordt overal uitgelogd.</span>
+            <div class="row-acts"><button type="button" class="btn sm danger" data-delyes="${esc(m.name)}"${memberUi.busy ? " disabled" : ""}>Ja, verwijderen</button><button type="button" class="btn sm" data-delno>Nee</button></div></div>`;
+        else adminHtml = `<div class="admin"><select data-rolefor="${esc(m.name)}" aria-label="Rol van ${esc(m.name)}"${memberUi.busy ? " disabled" : ""}>${Object.keys(ROLE_LABEL).map(r => `<option value="${r}"${m.role === r ? " selected" : ""}>${ROLE_LABEL[r]}</option>`).join("")}</select>
+            <div class="row-acts"><button type="button" class="btn sm" data-pw="${esc(m.name)}" title="Nieuw wachtwoord instellen">🔑 Wachtwoord</button>${self ? "" : `<button type="button" class="btn sm btn-subtle" data-del="${esc(m.name)}" title="Lid verwijderen">🗑</button>`}</div></div>`;
+      }
+      return `<div class="member${self ? " me" : ""}${o ? "" : " off"}"><canvas width="56" height="56" data-hat="${esc(m.name)}"></canvas>
+        <span class="n">${esc(m.name)}${self ? " (jij)" : ""}</span>
+        ${m.role ? `<span class="role ${esc(m.role)}">${esc(ROLE_LABEL[m.role] || m.role)}</span>` : ""}
+        <span class="w"><span class="dot${o ? " on" : ""}"></span>${o ? esc(whereText(o.seat)) : "niet in het huis"}</span>
+        ${!self && o ? `<button type="button" class="btn sm" data-challenge="${esc(o.peerId)}" data-name="${esc(m.name)}">⚔️ Daag uit</button>` : ""}
+        ${adminHtml}</div>`;
+    }).join("");
+    $("members").innerHTML = (membersError ? `<div class="warn-box" style="grid-column:1/-1">${esc(membersError)}</div>` : "") + (html || `<p class="hint">Nog niemand.</p>`);
+    $("members").querySelectorAll("canvas[data-hat]").forEach(c => drawHat(c, c.dataset.hat));
+  }
+
+
+  function renderChat(){
+    const el = $("chat-body"), atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    el.innerHTML = chat.length ? chat.map(m => `<p class="e"><span class="tm">${esc(hhmm(m.time))}</span><span class="s">${esc(m.name)}:</span> ${esc(m.text)}</p>`).join("")
+      : `<span class="empty">Stilte. Een Wizard die zwijgt, wordt voor wijs gehouden.</span>`;
+    if (atBottom) el.scrollTop = el.scrollHeight;
+  }
+
+  function ravenUnseen(){
+    const seen = (() => { try { return localStorage.getItem(RAVEN_SEEN_KEY); } catch (e){ return null; } })();
+    const idx = raven.commits.findIndex(c => c.sha === seen);
+    return raven.commits.length ? (idx === -1 ? raven.commits.length : idx) : 0;
+  }
+  function renderRaven(){
+    const unseen = ravenUnseen();
+    const badge = $("raven-badge");
+    const showBadge = unseen && $("raven-panel").hidden; // wie de berichten voor zich ziet, hoeft geen bolletje
+    badge.textContent = showBadge ? String(unseen) : ""; badge.style.display = showBadge ? "flex" : "none";
+    const html = raven.error ? `<li>De raaf vond de weg naar GitHub niet (${esc(raven.error)}).</li>`
+      : !raven.commits.length ? `<li>De raaf is nog onderweg…</li>`
+      : raven.commits.map((c, i) => `<li class="${i < unseen ? "new" : ""}"><time>${esc(new Date(c.at).toLocaleString("nl-BE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</time><a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.msg)}</a></li>`).join("");
+    $("raven-list-panel").innerHTML = html;
+  }
+  function markRavenSeen(){ if (raven.commits.length){ try { localStorage.setItem(RAVEN_SEEN_KEY, raven.commits[0].sha); } catch (e){} } }
+  function openRaven(){ const p = $("raven-panel"); p.hidden = false; $("raven-btn").setAttribute("aria-expanded", "true"); renderRaven(); markRavenSeen(); renderLive(); }
+  function closeRaven(){ const p = $("raven-panel"); if (p.hidden) return; p.hidden = true; $("raven-btn").setAttribute("aria-expanded", "false"); renderRaven(); }
+  let selfSpeaking = false;
+  function renderAll(){ renderChips(); renderVoicebar(); renderLive(); if ($("dlg-guests").open) renderWho(); if ($("dlg-members").open) renderMembers(); if ($("dlg-lib").open) renderLibrary(); renderThread(); }
+
+  // Naar een kamer: de kaart zoomt erheen (de kamers zelf zijn geen aparte pagina's meer).
+  function go(room){
+    if (!ROOMS.some(r => r.id === room)) room = "hal";
+    try { history.replaceState(null, "", "#" + room); } catch (e){}
+    const R = CASTLE.ROOMS[room]; if (R) zoomToBox(R.box, 40);
+  }
+  function openDialog(id){ const d = $(id); if (!d.open) d.showModal(); }
+  function openLibrary(){ openDialog("dlg-lib"); if (libTab === "archief" && !councilLoaded) loadCouncil(); renderLibrary(); }
+  function openMembers(){ openDialog("dlg-members"); renderMembers(); if (drivePassword) loadMembers(); }
+  function openGuests(){ openDialog("dlg-guests"); renderWho(); }
+  function openHatEditor(){
+    if (!window.HatAvatar) return;
+    HatAvatar.openCustomizer({ username: myName, password: drivePassword, config: HatAvatar.getConfig(myName), onSave: cfg => { HatAvatar.setHatInCache(myName, cfg); renderAll(); } });
+  }
+
+  // ---------- De raaf ----------
+  async function loadRaven(){
+    try {
+      const cached = JSON.parse(sessionStorage.getItem(RAVEN_CACHE_KEY) || "null");
+      if (cached && Date.now() - cached.t < 5 * 60 * 1000){ raven = { commits: cached.commits, error: null }; renderRaven(); return; }
+    } catch (e){}
+    try {
+      const res = await fetch(`https://api.github.com/repos/${RAVEN_REPO}/commits?per_page=5`, { headers: { Accept: "application/vnd.github+json" } });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const list = await res.json();
+      const commits = list.map(c => ({ sha: c.sha, msg: String((c.commit && c.commit.message) || "").split("\n")[0], at: (c.commit && (c.commit.author || c.commit.committer) || {}).date, url: c.html_url }));
+      raven = { commits, error: null };
+      try { sessionStorage.setItem(RAVEN_CACHE_KEY, JSON.stringify({ t: Date.now(), commits })); } catch (e){}
+    } catch (e){ raven = { commits: [], error: e && e.message ? e.message : "onbekend" }; }
+    renderRaven(); renderLive();
+  }
+
+  // ---------- Microfoon en mesh ----------
+  async function ensureLocalStream(){ if (localStream) return localStream; localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false }); applyMicMute(); watchSelf(); return localStream; }
+  function applyMicMute(){ if (localStream) localStream.getAudioTracks().forEach(t => { t.enabled = !micMuted; }); }
+  function applyDeafen(){ peers.forEach(p => { if (p.audioEl) p.audioEl.muted = deafened; }); }
+
   function getOrCreatePeer(peerId){
-    let p = peers.get(peerId);
-    if (p) return p;
-
+    let p = peers.get(peerId); if (p) return p;
     const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     p = { pc, audioEl: null, name: knownPeerNames.get(peerId) || "", speaking: false, connState: "connecting" };
     peers.set(peerId, p);
-
-    if (localStream){
-      localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
-    }
-
-    pc.addEventListener("icecandidate", (e) => {
-      if (e.candidate) ccSend({ type: "webrtc-ice", to: peerId, candidate: e.candidate });
+    if (localStream) localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+    pc.addEventListener("icecandidate", e => { if (e.candidate) ccSend({ type: "webrtc-ice", to: peerId, candidate: e.candidate }); });
+    pc.addEventListener("track", e => {
+      if (!p.audioEl){ const a = document.createElement("audio"); a.autoplay = true; a.style.display = "none"; a.muted = deafened; document.body.appendChild(a); p.audioEl = a; }
+      p.audioEl.srcObject = e.streams[0] || new MediaStream([e.track]);
+      watchSpeaking(e.streams[0] || new MediaStream([e.track]), on => { if (p.speaking !== on){ p.speaking = on; renderScenes(); } }, p);
     });
-
-    pc.addEventListener("track", (e) => {
-      if (!p.audioEl){
-        const audioEl = document.createElement("audio");
-        audioEl.autoplay = true;
-        audioEl.style.display = "none";
-        audioEl.muted = deafened;
-        document.body.appendChild(audioEl);
-        p.audioEl = audioEl;
-      }
-      p.audioEl.srcObject = e.streams[0];
-      setupSpeakingDetection(peerId, e.streams[0]);
-    });
-
-    pc.addEventListener("connectionstatechange", () => {
-      p.connState = pc.connectionState;
-      renderPeers();
-    });
-
-    renderPeers();
+    pc.addEventListener("connectionstatechange", () => { p.connState = pc.connectionState; renderVoicebar(); });
     return p;
   }
-
   function removePeer(peerId){
-    const p = peers.get(peerId);
-    if (!p) return;
-    try { p.pc.close(); } catch (e){ /* ignore */ }
-    if (p.audioEl){
-      p.audioEl.srcObject = null;
-      p.audioEl.remove();
-    }
-    if (p.analyserCleanup) p.analyserCleanup();
+    const p = peers.get(peerId); if (!p) return;
+    try { p.pc.close(); } catch (e){}
+    if (p.audioEl){ p.audioEl.srcObject = null; p.audioEl.remove(); }
+    if (p.stopWatch) p.stopWatch();
     peers.delete(peerId);
-    renderPeers();
   }
+  function removeAllPeers(){ [...peers.keys()].forEach(removePeer); }
 
-  function removeAllPeers(){
-    [...peers.keys()].forEach(removePeer);
-  }
-
-  // Eenvoudige "aan het praten"-detectie op het inkomend audiospoor, puur
-  // cosmetisch (highlight rond de avatar) — geen invloed op de verbinding.
-  function setupSpeakingDetection(peerId, stream){
+  // "Aan het praten" (puur decoratief): groene rand rond de hoed.
+  function watchSpeaking(stream, cb, holder){
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      const source = ctx.createMediaStreamSource(stream);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 512;
-      source.connect(analyser);
-      const data = new Uint8Array(analyser.frequencyBinCount);
-      let raf = null;
-      function tick(){
-        analyser.getByteFrequencyData(data);
-        const avg = data.reduce((a, b) => a + b, 0) / data.length;
-        const p = peers.get(peerId);
-        if (p){
-          const nowSpeaking = avg > 12;
-          if (nowSpeaking !== p.speaking){
-            p.speaking = nowSpeaking;
-            renderPeers();
-          }
-        } else {
-          return; // peer weg: stop de lus
-        }
-        raf = requestAnimationFrame(tick);
-      }
-      tick();
-      const p = peers.get(peerId);
-      if (p) p.analyserCleanup = () => { if (raf) cancelAnimationFrame(raf); try { ctx.close(); } catch(e){} };
-    } catch (e) { /* speaking-indicator is puur decoratief, negeer fouten */ }
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      const ctx = new AC(), an = ctx.createAnalyser(); an.fftSize = 512;
+      ctx.createMediaStreamSource(stream).connect(an);
+      const data = new Uint8Array(an.frequencyBinCount); let raf = null, stopped = false;
+      (function tick(){ if (stopped) return; an.getByteFrequencyData(data); cb(data.reduce((a, b) => a + b, 0) / data.length > 12); raf = requestAnimationFrame(tick); })();
+      const stop = () => { stopped = true; if (raf) cancelAnimationFrame(raf); try { ctx.close(); } catch (e){} };
+      if (holder) holder.stopWatch = stop;
+      return stop;
+    } catch (e){ return null; }
   }
+  let stopSelfWatch = null;
+  function watchSelf(){ if (stopSelfWatch) stopSelfWatch(); stopSelfWatch = watchSpeaking(localStream, on => { on = on && !micMuted; if (on !== selfSpeaking){ selfSpeaking = on; renderScenes(); } }); }
 
-  // Ik (de nieuw binnenkomende partij) initieer de offer naar elke reeds
-  // aanwezige peer — zie uitleg bovenaan waarom enkel deze kant offert.
   async function initiateOfferTo(peerId){
     const p = getOrCreatePeer(peerId);
-    try {
-      const offer = await p.pc.createOffer();
-      await p.pc.setLocalDescription(offer);
-      ccSend({ type: "webrtc-offer", to: peerId, sdp: p.pc.localDescription });
-    } catch (e){ /* verbindingsfout met deze ene peer, andere peers blijven werken */ }
+    if (!localStream) try { p.pc.addTransceiver("audio", { direction: "recvonly" }); } catch (e){} // zonder microfoon: toch geluid ontvangen
+    try { const offer = await p.pc.createOffer(); await p.pc.setLocalDescription(offer); ccSend({ type: "webrtc-offer", to: peerId, sdp: p.pc.localDescription }); } catch (e){}
+  }
+  async function handleOffer(from, sdp){
+    if (!voiceRoom) return;
+    const p = getOrCreatePeer(from);
+    try { await p.pc.setRemoteDescription(new RTCSessionDescription(sdp)); const ans = await p.pc.createAnswer(); await p.pc.setLocalDescription(ans); ccSend({ type: "webrtc-answer", to: from, sdp: p.pc.localDescription }); } catch (e){}
+  }
+  async function handleAnswer(from, sdp){ const p = peers.get(from); if (!p) return; try { await p.pc.setRemoteDescription(new RTCSessionDescription(sdp)); } catch (e){} }
+  async function handleIce(from, cand){ const p = peers.get(from); if (!p || !cand) return; try { await p.pc.addIceCandidate(new RTCIceCandidate(cand)); } catch (e){} }
+
+  // Voice volgt de toestand: zit ik met deze verbinding ergens, dan zit ik in die room; anders nergens.
+  function reconcileVoice(){
+    const id = mySeatId();
+    const own = id && state.seats[id] && state.seats[id].peerId === myPeerId && !state.seats[id].away;
+    const want = own ? voiceRoomOf(placeOf(id)) : null;
+    if (want === voiceRoom) return;
+    if (voiceRoom) leaveVoice();
+    if (want) joinVoice(want);
+  }
+  async function joinVoice(room){
+    voiceRoom = room;
+    try { await ensureLocalStream(); setStatus("Verbonden.", "ok"); }
+    catch (e){ setStatus("Geen microfoon: je luistert mee, maar praten lukt niet.", "err"); }
+    if (voiceRoom !== room) return; // ondertussen opgestaan of verhuisd
+    removeAllPeers();
+    ccSend({ type: "join", room, name: myName });
+    renderVoicebar();
+  }
+  function leaveVoice(){
+    ccSend({ type: "leave" });
+    voiceRoom = null; removeAllPeers();
+    if (stopSelfWatch){ stopSelfWatch(); stopSelfWatch = null; } selfSpeaking = false;
+    if (localStream){ localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+    micMuted = false;
   }
 
-  async function handleOffer(fromPeerId, sdp){
-    const p = getOrCreatePeer(fromPeerId);
-    try {
-      await p.pc.setRemoteDescription(new RTCSessionDescription(sdp));
-      const answer = await p.pc.createAnswer();
-      await p.pc.setLocalDescription(answer);
-      ccSend({ type: "webrtc-answer", to: fromPeerId, sdp: p.pc.localDescription });
-    } catch (e){ /* ignore */ }
-  }
+  // ==========================================================================
+  // Fase B — dingen op tafel, threads, archief en bibliotheek (Council-specificatie §6)
+  // Wat er op tafel ligt, houdt de relay bij (state.table, één ding per persoon). De notities staan in
+  // wizards-council.json via het Apps Script (DriveAuth.councilCall): councilGet / noteAdd / noteEdit / noteDelete.
+  // Na elke wijziging meldt de client "thread-changed" via de relay; de anderen halen het council-bestand opnieuw op.
+  // ==========================================================================
+  const KIND = {
+    kaart: { icon: "🂠", label: "Kaart", plural: "Kaarten", dit: "deze kaart" },
+    document: { icon: "📜", label: "Document", plural: "Documenten", dit: "dit hoofdstuk" },
+    roadmap: { icon: "🗺️", label: "Roadmap", plural: "Roadmap", dit: "deze roadmapstap" },
+    andere: { icon: "✒️", label: "Andere", plural: "Andere", dit: "dit onderwerp" }
+  };
+  let collection = [], council = { threads: {} }, councilError = null, councilLoaded = false;
+  let roadmapMd = null, roadmapErr = null;
+  let libTab = "spelregels", arch = { kind: "", meeting: "", q: "" };
+  let pick = { tab: "kaart", q: "", other: "" };
+  let openItem = null, editingNote = null, editDraft = "", confirmDel = null;
+  const drafts = {};
+  let busy = false;
 
-  async function handleAnswer(fromPeerId, sdp){
-    const p = peers.get(fromPeerId);
-    if (!p) return;
-    try { await p.pc.setRemoteDescription(new RTCSessionDescription(sdp)); }
-    catch (e){ /* ignore */ }
-  }
+  const slug = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "x";
+  const keyOf = it => it.kind + ":" + it.ref;
+  function today(){ const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+  function fmtDay(ymd){ if (!ymd) return ""; const [y, m, d] = ymd.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("nl-BE", { day: "numeric", month: "short", year: "numeric" }); }
+  function fmtWhen(ts){ return new Date(ts).toLocaleString("nl-BE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }
+  const atTable = () => { const id = mySeatId(); return !!(id && id.startsWith("tafel-") && state.seats[id].peerId === myPeerId); };
+  const myTableItem = () => (state.table || []).find(t => t.name === myName) || null;
 
-  async function handleIce(fromPeerId, candidate){
-    const p = peers.get(fromPeerId);
-    if (!p || !candidate) return;
-    try { await p.pc.addIceCandidate(new RTCIceCandidate(candidate)); }
-    catch (e){ /* ignore — kan gebeuren als de connectie ondertussen al weg is */ }
-  }
-
-  // ---------- Rendering: sidebar met de 5 zalen ----------
-  function renderSidebar(){
-    const wrap = document.getElementById("cc-room-list");
-    if (!wrap) return;
-    wrap.innerHTML = "";
-
-    ROOMS.forEach(r => {
-      const occupants = roomsInfo[r.code] || [];
-      const isActive = currentRoom === r.code;
-
-      const card = document.createElement("div");
-      card.className = "cc-room-card" + (isActive ? " active" : "");
-
-      const namesHtml = occupants.map(o => escapeHtml(o.name || "Speler")).join(", ");
-      card.innerHTML = `
-        <div class="cc-room-card-top">
-          <span class="cc-room-name">${escapeHtml(r.label)}</span>
-          <span class="cc-room-count">${occupants.length}</span>
-        </div>
-        <div class="cc-room-occupants${occupants.length ? "" : " cc-room-empty"}">${occupants.length ? namesHtml : "Leeg"}</div>
-        ${isActive ? '<div class="cc-room-you">jij zit hier — klik om te verlaten</div>' : ""}
-      `;
-      card.addEventListener("click", () => {
-        if (isActive) ccLeaveRoom();
-        else ccJoinRoom(r.code);
-      });
-      wrap.appendChild(card);
+  // ---- Bronnen: spelregels (rules-text.js) en ROADMAP.md (mee gepubliceerd) ----
+  function rulesSections(){
+    if (typeof RULES_MARKDOWN !== "string") return [];
+    const out = []; let cur = null;
+    RULES_MARKDOWN.split(/\r?\n/).forEach(l => {
+      const m = l.match(/^##\s+(.*)$/);
+      if (m){ const num = (m[1].match(/^(\d+)\./) || [])[1]; cur = { ref: "spelregels-" + (num || slug(m[1])), title: "Spelregels · " + m[1].trim(), heading: m[1].trim(), md: l + "\n" }; out.push(cur); }
+      else if (cur) cur.md += l + "\n";
     });
+    return out;
   }
-
-  // ---------- Rendering: peers binnen de zaal waar je zelf in zit ----------
-  // Tekent de bolvormige hoed-avatar voor een gegeven naam op een canvas.
-  // Elke ingelogde client heeft bij het inloggen al de volledige Drive-sync
-  // (incl. "hats") opgehaald, dus ook de hoeden van andere spelers zijn al
-  // lokaal gekend — er is geen extra netwerkverkeer voor nodig. (Kanttekening:
-  // dit is dus een snapshot van bij het inloggen; wijzigt iemand zijn hoed
-  // tijdens de sessie, dan komt dat enkel door via de "wizards:hat-updated"
-  // boodschap, zie window.addEventListener hieronder.)
-  function drawPeerAvatar(canvasEl, name){
-    if (!canvasEl || !window.HatAvatar) return;
-    try { HatAvatar.renderCircle(canvasEl, HatAvatar.getConfig(name)); }
-    catch (e) { /* canvas-fout mag de rest van de UI niet blokkeren */ }
-  }
-
-  // ---------- Vergadertafel ----------
-  // Plaatsing: gesorteerd op peerId (stabiel zolang de groep online-spelers
-  // niet verandert) en simpelweg de eerste 8 op een stoel gezet. Bewuste
-  // eenvoud (cfr. "niet superfancy"): bij een 9e gelijktijdige speler krijgt
-  // niemand een aparte melding, die valt gewoon van de lijst af.
-  function renderMeetingTable(){
-    const seatsWrap = document.getElementById("cc-table-seats");
-    if (!seatsWrap) return;
-    seatsWrap.innerHTML = "";
-    const seated = [...presencePeers]
-      .sort((a, b) => String(a.peerId).localeCompare(String(b.peerId)))
-      .slice(0, CC_SEAT_POSITIONS.length);
-    seated.forEach((peer, i) => {
-      const pos = CC_SEAT_POSITIONS[i];
-      const isMe = peer.peerId === myPeerId;
-      const seat = document.createElement("div");
-      seat.className = "cc-seat" + (isMe ? " cc-seat-you" : "");
-      seat.style.left = pos.left + "%";
-      seat.style.top = pos.top + "%";
-      const peerName = peer.name || ("Speler " + String(peer.peerId).slice(0, 5));
-      seat.title = peerName + (isMe ? " (jij)" : "") + (peer.room ? " \u2014 in een zaal" : "");
-      seat.innerHTML = '<canvas class="cc-seat-canvas" width="52" height="52"></canvas>';
-      if (!isMe){
-        seat.addEventListener("contextmenu", (e) => {
-          e.preventDefault();
-          showChallengeMenu(e.pageX, e.pageY, peer.peerId, peerName);
-        });
-      }
-      seatsWrap.appendChild(seat);
-      drawPeerAvatar(seat.querySelector(".cc-seat-canvas"), peerName);
+  function roadmapSteps(){
+    if (!roadmapMd) return [];
+    const out = [];
+    roadmapMd.split(/\r?\n/).forEach(l => {
+      const m = l.match(/^\|\s*(\d+\.\d+)\s*(✅)?\s*\|\s*([^|]+)\|/);
+      if (!m) return;
+      const text = m[3].trim(), bold = text.match(/\*\*([^*]+)\*\*/);
+      let title = bold ? bold[1] : text.replace(/[`*]/g, "").split(/(?<=\.)\s|\s\(/)[0];
+      title = title.replace(/\.$/, "").slice(0, 90);
+      out.push({ num: m[1], done: !!m[2], title, ref: slug(title), text });
     });
-    const others = seated.filter(p => p.peerId !== myPeerId);
-    document.getElementById("cc-table-empty").style.display = others.length === 0 ? "block" : "none";
+    return out;
+  }
+  async function loadRoadmap(){
+    try { const r = await fetch("ROADMAP.md", { cache: "no-cache" }); if (!r.ok) throw new Error("HTTP " + r.status); roadmapMd = await r.text(); roadmapErr = null; }
+    catch (e){ roadmapMd = null; roadmapErr = e && e.message ? e.message : "onbekend"; }
+    if ($("dlg-lib").open) renderLibrary();
   }
 
-  // ---------- Duel-uitdaging: rechtsklik-menu ----------
-  function closeChallengeMenu(){
-    const menu = document.getElementById("cc-context-menu");
-    if (menu) menu.remove();
+  // ---- Apps Script ----
+  function friendlyErr(e){
+    const m = (e && (e.driveError || e.message)) || "onbekende fout";
+    if (/onbekende actie/.test(m)) return "Het Apps Script kent de council-notities nog niet: de nieuwe Code-v2.gs moet nog geïmplementeerd worden.";
+    if (m === "expired") return "Je sessie is verlopen; log opnieuw in.";
+    if (/Failed to fetch|NetworkError/i.test(m)) return "Geen verbinding met Google Drive.";
+    return m;
   }
-
-  function showChallengeMenu(x, y, peerId, name){
-    closeChallengeMenu();
-    const menu = document.createElement("div");
-    menu.id = "cc-context-menu";
-    menu.style.left = x + "px";
-    menu.style.top = y + "px";
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "cc-context-item";
-    btn.textContent = `\u2694\uFE0F ${name} uitdagen voor een duel`;
-    btn.addEventListener("click", () => {
-      closeChallengeMenu();
-      sendChallengeInvite(peerId, name);
-    });
-    menu.appendChild(btn);
-    document.body.appendChild(menu);
-    // Op de eerstvolgende klik ergens anders het menu weer sluiten — met
-    // een tick vertraging, anders sluit dezelfde rechtsklik het meteen weer.
-    setTimeout(() => document.addEventListener("click", closeChallengeMenu, { once: true }), 0);
+  async function api(action, fields){
+    if (!drivePassword || !window.DriveAuth || !DriveAuth.councilCall) throw new Error("Niet ingelogd.");
+    return DriveAuth.councilCall(drivePassword, action, fields);
   }
-
-  function ccSetChallengeStatus(text, kind){
-    const el = document.getElementById("cc-challenge-status");
-    if (!el) return;
-    if (!text){ el.style.display = "none"; return; }
-    el.textContent = text;
-    el.className = kind || "";
-    el.style.display = "block";
-    clearTimeout(el._hideTimer);
-    el._hideTimer = setTimeout(() => { el.style.display = "none"; }, 6000);
+  async function loadCouncil(){
+    try { const r = await api("councilGet"); if (r && r.me) me = r.me; council = (r && r.council) || { threads: {} }; if (!council.threads) council.threads = {}; councilError = null; }
+    catch (e){ councilError = friendlyErr(e); }
+    councilLoaded = true;
+    renderCouncilBits();
   }
+  let reloadTimer = null;
+  function scheduleCouncilReload(){ clearTimeout(reloadTimer); reloadTimer = setTimeout(loadCouncil, 300); }
+  function applyResult(r){ if (r && r.thread) council.threads[r.thread.key] = r.thread; else if (r && r.key) delete council.threads[r.key]; }
+  async function mutate(action, fields, key){
+    if (busy) return false;
+    busy = true; renderThread();
+    try { const r = await api(action, fields); applyResult(r); councilError = null; ccSend({ type: "thread-changed", key }); return true; }
+    catch (e){ councilError = friendlyErr(e); return false; }
+    finally { busy = false; renderCouncilBits(); }
+  }
+  function renderCouncilBits(){ renderLive(); renderThread(); if ($("dlg-lib").open) renderLibrary(); if ($("dlg-pick").open) renderPicker(); }
+  const noteCount = it => { const th = council.threads[keyOf(it)]; return th ? th.notes.length : 0; };
 
-  function sendChallengeInvite(peerId, name){
-    if (outgoingChallenge){
-      ccSetChallengeStatus(`Wacht nog op antwoord van ${outgoingChallenge.name}\u2026`, "err");
-      return;
+  // ---- Op tafel: oog in het midden + de dingen voor elke stoel ----
+  // ---- Keuzemenu: wat leg je op tafel? ----
+  function pickOptions(){
+    const q = pick.q.trim().toLowerCase();
+    if (pick.tab === "kaart"){
+      return collection.filter(c => c && c.id != null && c.name && (!q || String(c.name).toLowerCase().includes(q)))
+        .sort((a, b) => String(a.name).localeCompare(String(b.name), "nl")).slice(0, 80)
+        .map(c => ({ kind: "kaart", ref: String(c.id), title: String(c.name), sub: [c.type, c.theme].filter(Boolean).join(" · ") }));
     }
+    if (pick.tab === "document"){
+      return rulesSections().filter(s => !q || s.title.toLowerCase().includes(q)).map(s => ({ kind: "document", ref: s.ref, title: s.title, sub: "" }));
+    }
+    if (pick.tab === "roadmap"){
+      return roadmapSteps().filter(s => !q || (s.num + " " + s.title).toLowerCase().includes(q)).map(s => ({ kind: "roadmap", ref: s.ref, title: s.title, num: s.num, sub: s.done ? "klaar" : "" }));
+    }
+    // andere: bestaande vrije onderwerpen uit het archief
+    return Object.values(council.threads).filter(t => t.kind === "andere" && (!q || String(t.title).toLowerCase().includes(q))).map(t => ({ kind: "andere", ref: t.ref, title: t.title, sub: "uit het archief" }));
+  }
+  function renderPicker(){
+    const d = $("dlg-pick");
+    const opts = pickOptions();
+    let body;
+    if (pick.tab === "roadmap" && !roadmapMd) body = `<p class="hint">De roadmap staat nog niet op de site (${esc(roadmapErr || "laden…")}). Ze komt mee bij de volgende publicatie.</p>`;
+    else if (pick.tab === "kaart" && !collection.length) body = `<p class="hint">Geen kaarten geladen.</p>`;
+    else body = opts.length ? opts.map((o, i) => `<button type="button" class="pick" data-pick="${i}"><span aria-hidden="true">${KIND[o.kind].icon}</span><span>${esc(o.num ? o.num + " " : "")}${esc(o.title)}${o.sub ? `<br><small>${esc(o.sub)}</small>` : ""}</span><span class="cnt">${noteCount(o) ? "💬 " + noteCount(o) : ""}</span></button>`).join("")
+      : `<p class="hint">Niets gevonden.</p>`;
+    d.innerHTML = `<div class="pop-head"><h2 id="pick-h">Iets op tafel leggen<span class="sub">Eén ding per persoon; wat je nu hebt liggen, wordt vervangen.</span></h2><button type="button" class="x" data-close="dlg-pick" aria-label="Sluiten">✕</button></div>
+      <div class="pop-body">
+        <div class="tabs" role="tablist">${Object.keys(KIND).map(k => `<button type="button" class="tab" role="tab" data-picktab="${k}" aria-selected="${pick.tab === k}">${KIND[k].icon} ${KIND[k].plural}</button>`).join("")}</div>
+        ${pick.tab === "andere" ? `<form class="row-acts" id="pick-other" style="margin-top:12px"><input class="field" style="flex:1;min-width:200px" id="pick-other-input" maxlength="120" placeholder="Een vrij onderwerp, bv. 'Het tempo in beurt 3'" value="${esc(pick.other)}"><button class="btn primary" type="submit">Op tafel leggen</button></form>` : ""}
+        <input class="field" style="margin-top:12px" id="pick-q" placeholder="${pick.tab === "andere" ? "Zoek een eerder onderwerp…" : "Zoeken…"}" value="${esc(pick.q)}" autocomplete="off">
+        <div class="picklist">${body}</div>
+      </div>`;
+    d._opts = opts;
+  }
+  function openPicker(){ pick.q = ""; renderPicker(); if (!$("dlg-pick").open) $("dlg-pick").showModal(); setTimeout(() => { const f = $(pick.tab === "andere" ? "pick-other-input" : "pick-q"); if (f) f.focus(); }, 0); }
+  function putOnTable(it){
+    if (!atTable()){ setStatus("Ga eerst aan de vergadertafel zitten.", "err"); return; }
+    ccSend({ type: "table-put", item: { kind: it.kind, ref: it.ref, title: it.title, num: it.num || "" } });
+    if ($("dlg-pick").open) $("dlg-pick").close();
+    openThread(it);
+  }
+
+  // ---- Thread ----
+  function itemView(it){
+    if (it.kind === "kaart"){
+      const c = collection.find(x => String(x.id) === String(it.ref));
+      if (c && typeof buildCardFrameHtml === "function"){
+        const card = Object.assign({ type: "Manifestation", name: "", gameText: "", flavorText: "", body: "", mind: "", soul: "", slumber: 0, actionCost: 0, spiteCost: 0 }, c);
+        ["body", "mind", "soul"].forEach(k => { if (card[k] == null) card[k] = ""; });
+        return buildCardFrameHtml(card);
+      }
+      return `<p class="hint">Deze kaart staat niet (meer) in de collectie.</p>`;
+    }
+    if (it.kind === "document"){
+      const sec = rulesSections().find(x => x.ref === it.ref);
+      return sec && typeof renderRulesMarkdown === "function" ? `<div class="doc" style="max-height:60vh;overflow:auto">${renderRulesMarkdown(sec.md)}</div>` : `<p class="hint">Dit hoofdstuk staat niet (meer) in de spelregels.</p>`;
+    }
+    if (it.kind === "roadmap"){
+      const st = roadmapSteps().find(x => x.ref === it.ref);
+      if (!st) return `<p class="hint">${roadmapMd ? "Deze stap staat niet (meer) op de roadmap." : "De roadmap is nog niet geladen."}</p>`;
+      return `<div class="doc"><p><b>${esc(st.num)}${st.done ? " ✅" : ""}</b> ${typeof rulesInline === "function" ? rulesInline(st.text) : esc(st.text)}</p>${it.num && it.num !== st.num ? `<p class="hint">Op tafel gelegd als ${esc(it.num)}; nu ${esc(st.num)}.</p>` : ""}</div>`;
+    }
+    return `<p class="hint" style="font-size:13.5px">Een vrij onderwerp, zonder kaart of document erbij.</p>`;
+  }
+  function noteHtml(key, n){
+    const meta = [`<b>${esc(n.by)}</b>`, esc(fmtWhen(n.at)), n.meeting ? `vergadering van ${esc(fmtDay(n.meeting))}` : "in het archief", n.num ? `toen ${esc(n.num)}` : ""]
+      .filter(Boolean).join(" · ") + (n.editedAt ? ` · bewerkt door ${esc(n.editedBy)} (${esc(fmtWhen(n.editedAt))})` : "");
+    if (editingNote === n.id) return `<div class="note"><div class="meta">${meta}</div><textarea class="field" id="note-edit" data-note="${esc(n.id)}" aria-label="Notitie bewerken">${esc(editDraft)}</textarea>
+      <div class="row-acts" style="margin-top:6px"><button type="button" class="btn primary" data-note-save="${esc(n.id)}"${busy ? " disabled" : ""}>Bewaren</button><button type="button" class="btn btn-subtle" data-note-cancel>Annuleren</button><span class="hint">Ctrl+Enter bewaart</span></div></div>`;
+    const tools = confirmDel === n.id
+      ? `<button type="button" data-note-delyes="${esc(n.id)}" style="color:#e79aaa">Ja, verwijderen</button><button type="button" data-note-delno>Nee</button>`
+      : `<button type="button" data-note-edit="${esc(n.id)}" title="Bewerken (dat mag iedereen)" aria-label="Notitie bewerken">✎</button>${n.by === myName || isHigh() ? `<button type="button" data-note-del="${esc(n.id)}" title="Verwijderen" aria-label="Notitie verwijderen">🗑</button>` : ""}`;
+    return `<div class="note"><div class="meta">${meta}<span class="sp"></span><span class="tools">${tools}</span></div><div class="txt">${esc(n.text)}</div></div>`;
+  }
+  function renderThread(){
+    const d = $("dlg-thread");
+    if (!openItem || !d.open) return;
+    const it = openItem, key = keyOf(it), th = council.threads[key], notes = th ? th.notes : [];
+    const lying = (state.table || []).find(t => keyOf(t) === key);
+    const mine = myTableItem(), isMine = mine && keyOf(mine) === key;
+    const ae = document.activeElement, focusId = ae && ae.id, sel = focusId && ae.selectionStart != null ? [ae.selectionStart, ae.selectionEnd] : null;
+    const acts = [];
+    if (isMine) acts.push(`<button type="button" class="btn" data-replace>Iets anders op tafel</button><button type="button" class="btn danger" data-clear>Neem weg van tafel</button>`);
+    else if (atTable()) acts.push(`<button type="button" class="btn" data-puthere>Leg dit op tafel</button>`);
+    d.innerHTML = `<div class="pop-head"><h2 id="thread-h">${KIND[it.kind] ? KIND[it.kind].icon : ""} ${esc(it.num ? it.num + " " : "")}${esc((th && th.title) || it.title)}
+        <span class="sub">${esc(KIND[it.kind] ? KIND[it.kind].label : "")}${lying ? ` · ligt op tafel (gelegd door ${esc(lying.name)})` : ""} · ${notes.length} ${notes.length === 1 ? "notitie" : "notities"}</span></h2>
+        <button type="button" class="x" data-close="dlg-thread" aria-label="Sluiten">✕</button></div>
+      <div class="pop-body"><div class="thread">
+        <div class="obj">${itemView(it)}${acts.length ? `<div class="row-acts" style="margin-top:12px">${acts.join("")}</div>` : ""}</div>
+        <div class="notes">
+          ${councilError ? `<div class="warn-box">${esc(councilError)}</div>` : ""}
+          ${!councilLoaded ? `<p class="hint">Notities laden…</p>` : notes.length ? notes.map(n => noteHtml(key, n)).join("") : `<p class="hint">Nog geen notities. Schrijf de eerste.</p>`}
+          <div class="compose">
+            <textarea class="field" id="note-new" placeholder="Een notitie bij ${esc(KIND[it.kind] ? KIND[it.kind].dit : "dit ding")}…" aria-label="Nieuwe notitie">${esc(drafts[key] || "")}</textarea>
+            <div class="row-acts"><button type="button" class="btn primary" data-note-add${busy ? " disabled" : ""}>${busy ? "Bezig…" : "Notitie toevoegen"}</button>
+              <span class="hint">${atTable() ? `Komt in het archief bij de vergadering van ${esc(fmtDay(today()))}.` : "Je zit niet aan tafel: de notitie komt in het archief zonder vergaderdatum."} Enter = nieuwe regel, Ctrl+Enter = toevoegen.</span></div>
+          </div>
+        </div>
+      </div></div>`;
+    if (focusId){ const el = $(focusId); if (el){ el.focus({ preventScroll: true }); if (sel) try { el.setSelectionRange(sel[0], sel[1]); } catch (e){} } }
+  }
+  function openThread(it){
+    openItem = { kind: it.kind, ref: it.ref, title: it.title, num: it.num || "" };
+    editingNote = null; confirmDel = null;
+    const d = $("dlg-thread"); if (!d.open) d.showModal();
+    renderThread();
+    if (!councilLoaded || councilError) loadCouncil(); else scheduleCouncilReload();
+  }
+  async function addNoteFromComposer(){
+    const it = openItem, key = keyOf(it), t = ($("note-new").value || "").trim();
+    if (!t) return;
+    const ok = await mutate("noteAdd", { thread: { kind: it.kind, ref: it.ref, title: it.title }, text: t, meeting: atTable() ? today() : null, num: it.kind === "roadmap" ? (it.num || "") : "" }, key);
+    if (ok){ drafts[key] = ""; renderThread(); }
+  }
+
+  // ---- Bibliotheek ----
+  function renderLibrary(){
+    document.querySelectorAll("[data-lib]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.lib === libTab)));
+    const el = $("lib-content"); if (!el) return;
+    if (libTab === "spelregels"){
+      const secs = rulesSections();
+      el.innerHTML = typeof RULES_MARKDOWN === "string"
+        ? `<div class="toc">${secs.map(s => `<button type="button" class="tab" data-goto-rule="${esc(s.ref)}">${esc(s.heading)}</button>`).join("")}</div><div class="doc" id="rules-doc">${renderRulesMarkdown(RULES_MARKDOWN)}</div>`
+        : `<p class="hint">De spelregels zijn niet geladen.</p>`;
+    } else if (libTab === "roadmap"){
+      const link = roadmapMd && (roadmapMd.match(/https:\/\/claude\.ai\/artifact\/[A-Za-z0-9_-]+/) || [])[0];
+      el.innerHTML = roadmapMd
+        ? `${link ? `<p class="hint">Dit is de tekstversie. <a href="${esc(link)}" target="_blank" rel="noopener noreferrer" style="color:var(--gold-soft)">De interactieve roadmap ↗</a></p>` : ""}<div class="doc">${renderRulesMarkdown(roadmapMd)}</div>`
+        : `<p class="hint">De roadmap staat nog niet op de site (${esc(roadmapErr || "laden…")}). Ze komt mee bij de volgende publicatie.</p>`;
+    } else {
+      const all = Object.values(council.threads);
+      const meetings = [...new Set(all.flatMap(t => t.notes.map(n => n.meeting).filter(Boolean)))].sort().reverse();
+      const q = arch.q.trim().toLowerCase();
+      const rows = all.filter(t => (!arch.kind || t.kind === arch.kind)
+          && (!arch.meeting || t.notes.some(n => n.meeting === arch.meeting))
+          && (!q || (t.title + " " + t.notes.map(n => n.text + " " + n.by).join(" ")).toLowerCase().includes(q)))
+        .map(t => ({ t, last: Math.max(...t.notes.map(n => n.editedAt || n.at)) }))
+        .sort((a, b) => b.last - a.last);
+      el.innerHTML = `${councilError ? `<div class="warn-box">${esc(councilError)}</div>` : ""}
+        <div class="arch-filters">
+          <div class="tabs">${[["", "Alles"]].concat(Object.keys(KIND).map(k => [k, KIND[k].icon + " " + KIND[k].plural])).map(([k, l]) => `<button type="button" class="tab" data-arch-kind="${k}" aria-selected="${arch.kind === k}">${esc(l)}</button>`).join("")}</div>
+          <select id="arch-meeting" aria-label="Vergadering"><option value="">Alle vergaderingen</option>${meetings.map(m => `<option value="${esc(m)}"${arch.meeting === m ? " selected" : ""}>${esc(fmtDay(m))}</option>`).join("")}</select>
+          <input id="arch-q" type="search" placeholder="Zoek in titels en notities" value="${esc(arch.q)}" aria-label="Zoeken in het archief">
+        </div>
+        <div class="picklist" style="max-height:none">${!councilLoaded ? `<p class="hint">Archief laden…</p>` : rows.length ? rows.map(({ t, last }) => {
+          const n = t.notes.length, lastNote = t.notes.reduce((a, b) => ((b.editedAt || b.at) > (a.editedAt || a.at) ? b : a));
+          const num = t.kind === "roadmap" ? (t.notes.map(x => x.num).filter(Boolean).pop() || "") : "";
+          return `<button type="button" class="pick" data-thread="${esc(JSON.stringify({ kind: t.kind, ref: t.ref, title: t.title, num }))}"><span aria-hidden="true">${KIND[t.kind] ? KIND[t.kind].icon : "?"}</span><span>${esc(t.title)}<br><small>laatst: ${esc(lastNote.editedBy || lastNote.by)}, ${esc(fmtWhen(last))}</small></span><span class="cnt">💬 ${n}</span></button>`;
+        }).join("") : `<p class="hint">${all.length ? "Niets gevonden met deze filters." : "Het archief is nog leeg. Leg iets op tafel en schrijf een notitie."}</p>`}</div>`;
+    }
+  }
+
+  // ---------- Uitdagingen ----------
+  function setChallengeStatus(text, kind){
+    const el = $("cc-challenge-status");
+    if (!text){ el.style.display = "none"; return; }
+    el.textContent = text; el.className = kind || ""; el.style.display = "block";
+    clearTimeout(el._t); el._t = setTimeout(() => { el.style.display = "none"; }, 6000);
+  }
+  function closeMenu(){ const m = $("cc-context-menu"); if (m) m.remove(); }
+  function showChallengeMenu(x, y, peerId, name){
+    closeMenu();
+    const menu = document.createElement("div"); menu.id = "cc-context-menu";
+    menu.style.left = Math.min(x, innerWidth - 260) + "px"; menu.style.top = y + "px";
+    const b = document.createElement("button"); b.type = "button"; b.className = "cc-context-item";
+    b.textContent = `⚔️ ${name} uitdagen voor een duel`;
+    b.addEventListener("click", () => { closeMenu(); sendChallenge(peerId, name); });
+    menu.appendChild(b); document.body.appendChild(menu);
+    setTimeout(() => document.addEventListener("click", closeMenu, { once: true }), 0);
+  }
+  function sendChallenge(peerId, name){
+    if (!peerId){ setChallengeStatus(`${name} is nu niet bereikbaar.`, "err"); return; }
+    if (outgoingChallenge){ setChallengeStatus(`Wacht nog op antwoord van ${outgoingChallenge.name}…`, "err"); return; }
     ccSend({ type: "challenge-invite", to: peerId });
-    outgoingChallenge = {
-      peerId, name,
-      timeoutId: setTimeout(() => {
-        if (outgoingChallenge && outgoingChallenge.peerId === peerId){
-          ccSetChallengeStatus(`${name} reageerde niet op de uitdaging.`, "err");
-          outgoingChallenge = null;
-        }
-      }, 30000)
-    };
-    ccSetChallengeStatus(`Uitdaging verstuurd naar ${name}\u2026`, "busy");
+    outgoingChallenge = { peerId, name, timeoutId: setTimeout(() => {
+      if (outgoingChallenge && outgoingChallenge.peerId === peerId){ setChallengeStatus(`${name} reageerde niet op de uitdaging.`, "err"); outgoingChallenge = null; }
+    }, 30000) };
+    setChallengeStatus(`Uitdaging verstuurd naar ${name}…`, "busy");
   }
-
-  // ---------- Duel-uitdaging: inkomende banner ----------
-  function showIncomingChallengeBanner(){
-    const banner = document.getElementById("cc-challenge-banner");
-    const textEl = document.getElementById("cc-challenge-banner-text");
-    if (!banner || !incomingChallenge) return;
-    textEl.textContent = `\u2694\uFE0F ${incomingChallenge.name} daagt je uit voor een duel!`;
-    banner.style.display = "flex";
+  function duelCode(){ const ch = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let c = "DUEL-"; for (let i = 0; i < 5; i++) c += ch[Math.floor(Math.random() * ch.length)]; return c; }
+  function startDuel(code){
+    if (window.self !== window.top) window.parent.postMessage({ type: "wizards:duel-start", serverUrl: ccServerUrl, roomCode: code }, "*");
+    else setChallengeStatus(`Roomcode voor de Arena: ${code} (open Wizards via de shell om automatisch te verbinden).`, "ok");
   }
-
-  function hideIncomingChallengeBanner(){
-    const banner = document.getElementById("cc-challenge-banner");
-    if (banner) banner.style.display = "none";
-  }
-
-  function ccRandomDuelRoomCode(){
-    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    let code = "DUEL-";
-    for (let i = 0; i < 5; i++) code += chars[Math.floor(Math.random() * chars.length)];
-    return code;
-  }
-
-  function acceptIncomingChallenge(){
+  function acceptChallenge(){
     if (!incomingChallenge) return;
-    const code = ccRandomDuelRoomCode();
+    const code = duelCode();
     ccSend({ type: "challenge-response", to: incomingChallenge.peerId, accepted: true, arenaRoom: code });
-    hideIncomingChallengeBanner();
-    startDuel(code);
-    incomingChallenge = null;
+    $("cc-challenge-banner").style.display = "none"; incomingChallenge = null; startDuel(code);
   }
-
-  function declineIncomingChallenge(){
+  function declineChallenge(){
     if (!incomingChallenge) return;
     ccSend({ type: "challenge-response", to: incomingChallenge.peerId, accepted: false });
-    hideIncomingChallengeBanner();
-    incomingChallenge = null;
+    $("cc-challenge-banner").style.display = "none"; incomingChallenge = null;
   }
 
-  // Schakelt (via de shell) automatisch naar de Arena-tab en verbindt daar
-  // met dezelfde relay-server als deze council-sessie, op een gedeelde
-  // roomcode — zowel bij het versturen als het aanvaarden van een duel.
-  // Enkel mogelijk binnen de shell (index.html verzorgt de postMessage-
-  // doorgeefluik naar de Arena-iframe, zie daar); rechtstreeks geopend
-  // (window.self === window.top) kan enkel de roomcode getoond worden.
-  function startDuel(roomCode){
-    if (window.self !== window.top){
-      window.parent.postMessage({ type: "wizards:duel-start", serverUrl: ccServerUrl, roomCode: roomCode }, "*");
-    } else {
-      ccSetChallengeStatus(`Roomcode voor de Arena: ${roomCode} (open Wizards via de shell om automatisch te verbinden).`, "ok");
-    }
-  }
+  // ---------- WebSocket ----------
+  function setStatus(text, cls){ const el = $("cc-lobby-status"); el.textContent = text; el.className = cls || ""; }
+  function ccSend(o){ if (ccSocket && ccSocket.readyState === WebSocket.OPEN){ try { ccSocket.send(JSON.stringify(o)); } catch (e){} } }
 
-  function renderPeers(){
-    const wrap = document.getElementById("cr-peers");
-    const emptyHint = document.getElementById("cr-empty-hint");
-    if (!wrap) return;
-    wrap.innerHTML = "";
-
-    const selfCard = document.createElement("div");
-    selfCard.className = "cr-peer-card cr-self-card";
-    selfCard.innerHTML = `
-      <div class="cr-peer-avatar">
-        <canvas class="cr-hat-canvas" width="52" height="52"></canvas>
-        ${micMuted ? '<span class="cr-mute-badge" title="Jij staat gedempt">🔇</span>' : ""}
-      </div>
-      <div class="cr-peer-name">${escapeHtml(myName)} (jij)</div>
-      <div class="cr-peer-status ok">verbonden</div>
-    `;
-    wrap.appendChild(selfCard);
-    drawPeerAvatar(selfCard.querySelector(".cr-hat-canvas"), myName);
-
-    peers.forEach((p, peerId) => {
-      const card = document.createElement("div");
-      card.className = "cr-peer-card";
-      const statusLabel = { connecting: "verbinden…", connected: "verbonden", disconnected: "verbinding verbroken", failed: "verbinding mislukt", closed: "gesloten" }[p.connState] || p.connState;
-      const statusCls = p.connState === "connected" ? "ok" : (p.connState === "failed" ? "err" : "");
-      const peerName = p.name || ("Speler " + peerId.slice(0, 5));
-      card.innerHTML = `
-        <div class="cr-peer-avatar${p.speaking ? " speaking" : ""}" title="Rechtsklik: uitdagen voor een duel">
-          <canvas class="cr-hat-canvas" width="52" height="52"></canvas>
-        </div>
-        <div class="cr-peer-name">${escapeHtml(peerName)}</div>
-        <div class="cr-peer-status ${statusCls}">${escapeHtml(statusLabel)}</div>
-      `;
-      // Duel-uitdaging ook rechtstreeks binnen de zaal (voorheen enkel via
-      // de vergadertafel buiten een zaal mogelijk) — zelfde generieke
-      // showChallengeMenu/sendChallengeInvite als bij de tafel, enkel het
-      // aanroepmoment (rechtsklik op de peer-kaart i.p.v. de stoel) is nieuw.
-      card.addEventListener("contextmenu", (e) => {
-        e.preventDefault();
-        showChallengeMenu(e.pageX, e.pageY, peerId, peerName);
-      });
-      wrap.appendChild(card);
-      drawPeerAvatar(card.querySelector(".cr-hat-canvas"), peerName);
-    });
-
-    emptyHint.style.display = peers.size === 0 ? "block" : "none";
-    document.getElementById("cr-count").textContent = `${peers.size + 1} aanwezig`;
-  }
-
-  // ---------- WebSocket / signalering ----------
-  function ccSend(obj){
-    if (!ccSocket || ccSocket.readyState !== WebSocket.OPEN) return;
-    try { ccSocket.send(JSON.stringify(obj)); } catch (e){ /* ignore */ }
-  }
-
-  // Verbindt de "lobby"-socket (geen zaal, geen microfoon) — gebeurt
-  // automatisch na inloggen en blijft in principe de hele sessie open, ook
-  // terwijl je een zaal in- en uitstapt.
-  function ccConnectLobby(){
-    ccIntentionalClose = false;
-    ccOpenSocket();
-  }
-
-  function ccOpenSocket(){
+  function connect(){
     if (ccReconnectTimer){ clearTimeout(ccReconnectTimer); ccReconnectTimer = null; }
-    ccSetLobbyStatus("Verbinden met de server…", "busy");
+    ccIntentionalClose = false;
+    setStatus("Verbinden met de server…", "busy");
     let socket;
-    try { socket = new WebSocket(ccServerUrl); }
-    catch (e){ ccSetLobbyStatus("Ongeldig server-adres.", "err"); return; }
+    try { socket = new WebSocket(ccServerUrl); } catch (e){ setStatus("Ongeldig server-adres.", "err"); return; }
     ccSocket = socket;
-
     socket.addEventListener("open", () => {
-      lobbyConnected = true;
-      ccSetLobbyStatus("Verbonden — kies een zaal.", "ok");
-      // Meteen presence registreren, ongeacht of we al dan niet een zaal
-      // joinen — dit is wat de speler een stoel geeft aan de vergadertafel.
-      ccSend({ type: "presence", name: myName });
-      if (currentRoom){
-        // Was al in een zaal vóór een verbindingsonderbreking: eerst alle
-        // bestaande RTCPeerConnections opruimen. Zonder dit blijven oude/
-        // kapotte verbindingen (met de vroegere peerIds van anderen) hangen
-        // en proberen ze soms nog audio te sturen naast de nieuwe join —
-        // dat gaf de gemelde "dubbele deelnemer met vervormde audio". De
-        // server stuurt bij deze nieuwe join hoe dan ook een verse lijst van
-        // aanwezige peers terug, dus we bouwen alles gewoon opnieuw op.
-        removeAllPeers();
-        ccSend({ type: "join", room: currentRoom, name: myName });
-      }
+      connected = true; setStatus("Verbonden.", "ok");
+      ccSend({ type: "council-hello", name: myName, clientId: tabId() });
     });
-
-    socket.addEventListener("message", (ev) => {
-      let msg;
-      try { msg = JSON.parse(ev.data); } catch (e){ return; }
-      if (!msg || typeof msg !== "object") return;
-
-      if (msg.type === "rooms-info"){
-        roomsInfo = msg.rooms || {};
-        renderSidebar();
-        return;
-      }
-      if (msg.type === "welcome"){
-        myPeerId = msg.peerId;
-        return;
-      }
-      if (msg.type === "presence-info"){
-        presencePeers = msg.peers || [];
-        renderMeetingTable();
-        return;
-      }
-      if (msg.type === "challenge-invite"){
-        // Simpel gehouden: een nieuwe inkomende uitdaging vervangt gewoon een
-        // eventuele vorige die nog niet beantwoord was.
-        incomingChallenge = { peerId: msg.from, name: msg.fromName || "Iemand" };
-        showIncomingChallengeBanner();
-        return;
-      }
-      if (msg.type === "challenge-response"){
-        if (outgoingChallenge && outgoingChallenge.peerId === msg.from){
-          clearTimeout(outgoingChallenge.timeoutId);
-          if (msg.accepted){
-            ccSetChallengeStatus(`${outgoingChallenge.name} aanvaardt de uitdaging \u2014 naar de Arena\u2026`, "ok");
-            startDuel(msg.arenaRoom);
-          } else {
-            ccSetChallengeStatus(`${outgoingChallenge.name} heeft de uitdaging geweigerd.`, "err");
+    socket.addEventListener("message", ev => {
+      let m; try { m = JSON.parse(ev.data); } catch (e){ return; }
+      if (!m || typeof m !== "object" || socket !== ccSocket) return;
+      switch (m.type){
+        case "welcome": myPeerId = m.peerId; break;
+        case "council-state":
+          state = { places: m.places || state.places, members: m.members || [], seats: m.seats || {}, table: m.table || [] };
+          renderAll(); reconcileVoice(); break;
+        case "seat-denied": setStatus(`Die plaats is niet vrij: ${m.reason || "bezet"}.`, "err"); break;
+        case "table-denied": setStatus(m.reason || "Dat kan niet op tafel.", "err"); break;
+        case "thread-changed": scheduleCouncilReload(); break;
+        case "house-chat-history": chat = Array.isArray(m.messages) ? m.messages.slice() : []; renderChat(); break;
+        case "house-chat": chat.push({ name: m.name, text: m.text, time: m.time }); if (chat.length > 200) chat.splice(0, chat.length - 200); renderChat(); break;
+        case "joined":
+          if (!voiceRoom) break;
+          myPeerId = m.peerId;
+          (m.peers || []).forEach(p => { knownPeerNames.set(p.peerId, p.name); initiateOfferTo(p.peerId); });
+          renderVoicebar(); break;
+        case "peer-joined": knownPeerNames.set(m.peerId, m.name); break;
+        case "peer-left": removePeer(m.peerId); renderVoicebar(); break;
+        case "webrtc-offer": handleOffer(m.from, m.sdp); break;
+        case "webrtc-answer": handleAnswer(m.from, m.sdp); break;
+        case "webrtc-ice": handleIce(m.from, m.candidate); break;
+        case "challenge-invite":
+          incomingChallenge = { peerId: m.from, name: m.fromName || "Iemand" };
+          $("cc-challenge-banner-text").textContent = `⚔️ ${incomingChallenge.name} daagt je uit voor een duel!`;
+          $("cc-challenge-banner").style.display = "flex"; break;
+        case "challenge-response":
+          if (outgoingChallenge && outgoingChallenge.peerId === m.from){
+            clearTimeout(outgoingChallenge.timeoutId);
+            if (m.accepted){ setChallengeStatus(`${outgoingChallenge.name} aanvaardt de uitdaging — naar de Arena…`, "ok"); startDuel(m.arenaRoom); }
+            else setChallengeStatus(`${outgoingChallenge.name} heeft de uitdaging geweigerd.`, "err");
+            outgoingChallenge = null;
           }
-          outgoingChallenge = null;
-        }
-        return;
+          break;
+        case "hat-sync":
+          if (m.username && m.config && window.HatAvatar){ HatAvatar.setHatInCache(m.username, m.config); renderAll(); }
+          break;
       }
-      if (msg.type === "joined"){
-        myPeerId = msg.peerId;
-        const roomDef = ROOMS.find(r => r.code === currentRoom);
-        document.getElementById("cr-room-label").textContent = `🎙️ Council — ${roomDef ? roomDef.label : currentRoom}`;
-        showRoomView(true);
-        renderPeers();
-        // Ikzelf ben de nieuwkomer: naar elke reeds aanwezige peer initieer ik de offer.
-        (msg.peers || []).forEach(peer => {
-          knownPeerNames.set(peer.peerId, peer.name);
-          initiateOfferTo(peer.peerId);
-        });
-        return;
-      }
-      if (msg.type === "peer-joined"){
-        knownPeerNames.set(msg.peerId, msg.name);
-        const existing = peers.get(msg.peerId);
-        if (existing) existing.name = msg.name;
-        // Puur informatief — de RTCPeerConnection wordt lazily aangemaakt
-        // zodra de bijhorende offer binnenkomt (zie handleOffer).
-        renderPeers();
-        return;
-      }
-      if (msg.type === "peer-left"){
-        removePeer(msg.peerId);
-        return;
-      }
-      if (msg.type === "room-chat-history"){
-        roomChatMessages = Array.isArray(msg.messages) ? msg.messages : [];
-        renderRoomChat();
-        return;
-      }
-      if (msg.type === "room-chat"){
-        roomChatMessages.push({ peerId: msg.peerId, name: msg.name, text: msg.text, time: msg.time });
-        if (roomChatMessages.length > 200) roomChatMessages.splice(0, roomChatMessages.length - 200);
-        renderRoomChat();
-        return;
-      }
-      if (msg.type === "hat-sync" && msg.username && msg.config && window.HatAvatar){
-        // Live hoedwijziging van een andere speler (of een "heb ik iets
-        // gemist"-duwtje meteen na het verbinden) — lokale hoed-cache
-        // bijwerken en alles wat een hoed toont opnieuw tekenen. Zonder dit
-        // zag je een gewijzigde hoed van iemand anders pas na je eigen
-        // volgende volledige Drive-sync/herlogin.
-        HatAvatar.setHatInCache(msg.username, msg.config);
-        renderPeers();
-        renderMeetingTable();
-        return;
-      }
-      if (msg.type === "webrtc-offer"){
-        handleOffer(msg.from, msg.sdp);
-        return;
-      }
-      if (msg.type === "webrtc-answer"){
-        handleAnswer(msg.from, msg.sdp);
-        return;
-      }
-      if (msg.type === "webrtc-ice"){
-        handleIce(msg.from, msg.candidate);
-        return;
-      }
-      // Andere berichttypes (bv. arena-state van de gedeelde relay-server)
-      // zijn hier niet relevant en worden genegeerd.
     });
-
     socket.addEventListener("close", () => {
-      lobbyConnected = false;
-      if (!ccIntentionalClose){
-        ccSetLobbyStatus("Verbinding verbroken — opnieuw proberen…", "err");
-        ccReconnectTimer = setTimeout(ccOpenSocket, 2000);
-      }
+      if (socket !== ccSocket) return;
+      connected = false; voiceRoom = null; removeAllPeers(); renderVoicebar();
+      if (!ccIntentionalClose){ setStatus("Verbinding verbroken — opnieuw proberen…", "err"); ccReconnectTimer = setTimeout(connect, 2000); }
     });
-
-    socket.addEventListener("error", () => {
-      ccSetLobbyStatus("Verbindingsfout — controleer het server-adres.", "err");
-    });
+    socket.addEventListener("error", () => setStatus("Verbindingsfout — controleer het server-adres.", "err"));
   }
 
-  // ---------- Zaal kiezen / verlaten ----------
-  async function ccJoinRoom(code){
-    if (!lobbyConnected || !ccSocket || ccSocket.readyState !== WebSocket.OPEN){
-      ccSetLobbyStatus("Nog niet verbonden — even geduld.", "err");
+  // ---------- Bediening ----------
+  function onSeatClick(btn, ev){
+    const id = btn.dataset.seat, s = state.seats[id];
+    if (!connected){ setStatus("Nog niet verbonden — even geduld.", "busy"); return; }
+    if (!s){ ccSend({ type: "seat-take", seat: id }); return; }
+    if (s.name === myName){
+      if (s.peerId === myPeerId) ccSend({ type: "seat-leave" });
+      else ccSend({ type: "seat-take", seat: id }); // vanuit dit venster overnemen
       return;
     }
-    ccSetLobbyStatus("Microfoon aanvragen…", "busy");
-    try {
-      await ensureLocalStream();
-      ccSetLobbyStatus("Verbonden — kies een zaal.", "ok");
-    } catch (e){
-      ccSetLobbyStatus("Kon geen microfoontoegang krijgen — je kan wel meeluisteren, maar niet praten.", "err");
-      // Joinen gaat door, ook zonder microfoon: puur luisteren blijft mogelijk.
-    }
-    removeAllPeers();
-    currentRoom = code;
-    roomChatMessages = [];
-    renderRoomChat();
-    renderSidebar();
-    ccSend({ type: "join", room: code, name: myName });
+    const member = state.members.find(mm => mm.name === s.name);
+    const r = btn.getBoundingClientRect();
+    showChallengeMenu(r.left, r.bottom + 6, member && member.peerId, s.name);
+    ev.stopPropagation();
   }
 
-  function ccLeaveRoom(){
-    if (!currentRoom) return;
-    ccSend({ type: "leave" });
-    currentRoom = null;
-    myPeerId = null;
-    roomChatMessages = [];
-    removeAllPeers();
-    if (localStream){
-      localStream.getTracks().forEach(t => t.stop());
-      localStream = null;
+  document.addEventListener("click", e => {
+    const t = e.target;
+    const close = t.closest("[data-close]"); if (close){ $(close.dataset.close).close(); return; }
+    if (t.closest(".table-plus")){ openPicker(); return; }
+    const obj = t.closest(".tobj"); if (obj){ openThread(JSON.parse(obj.dataset.item)); return; }
+    const lib = t.closest("[data-lib]"); if (lib){ libTab = lib.dataset.lib; if (libTab === "archief" && !councilLoaded) loadCouncil(); renderLibrary(); return; }
+    const gr = t.closest("[data-goto-rule]"); if (gr){ const n = (gr.dataset.gotoRule.match(/^spelregels-(\d+)$/) || [])[1]; const h = n ? $("rules-" + n) : null; if (h) h.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    const ak = t.closest("[data-arch-kind]"); if (ak){ arch.kind = ak.dataset.archKind; renderLibrary(); return; }
+    const th = t.closest("[data-thread]"); if (th){ openThread(JSON.parse(th.dataset.thread)); return; }
+    const pt = t.closest("[data-picktab]"); if (pt){ pick.tab = pt.dataset.picktab; pick.q = ""; renderPicker(); return; }
+    const pk = t.closest("[data-pick]"); if (pk){ const o = $("dlg-pick")._opts[Number(pk.dataset.pick)]; if (o) putOnTable(o); return; }
+    if (t.closest("[data-replace]")){ openPicker(); return; }
+    if (t.closest("[data-clear]")){ ccSend({ type: "table-clear" }); return; }
+    if (t.closest("[data-puthere]")){ putOnTable(openItem); return; }
+    if (t.closest("[data-note-add]")){ addNoteFromComposer(); return; }
+    const ne = t.closest("[data-note-edit]"); if (ne){ const th2 = council.threads[keyOf(openItem)]; const n = th2 && th2.notes.find(x => x.id === ne.dataset.noteEdit); if (n){ editingNote = n.id; editDraft = n.text; confirmDel = null; renderThread(); const f = $("note-edit"); if (f){ f.focus(); f.setSelectionRange(f.value.length, f.value.length); } } return; }
+    if (t.closest("[data-note-cancel]")){ editingNote = null; renderThread(); return; }
+    const ns = t.closest("[data-note-save]"); if (ns){ saveEdit(); return; }
+    const nd = t.closest("[data-note-del]"); if (nd){ confirmDel = nd.dataset.noteDel; editingNote = null; renderThread(); return; }
+    if (t.closest("[data-note-delno]")){ confirmDel = null; renderThread(); return; }
+    const ny = t.closest("[data-note-delyes]"); if (ny){ const id = ny.dataset.noteDelyes; confirmDel = null; mutate("noteDelete", { key: keyOf(openItem), id }, keyOf(openItem)); return; }
+    const gp = t.closest("[data-genpw]"); if (gp){ const f = $(gp.dataset.genpw); if (f){ f.value = genPassword(); f.dispatchEvent(new Event("input", { bubbles: true })); } return; }
+    const cp = t.closest("[data-copy]"); if (cp){ try { navigator.clipboard.writeText(cp.dataset.copy); cp.textContent = "Gekopieerd"; } catch (err){} return; }
+    const pw = t.closest("[data-pw]"); if (pw){ memberUi.pw = pw.dataset.pw; memberUi.pwValue = genPassword(); memberUi.del = null; renderMembers(); return; }
+    if (t.closest("[data-pwcancel]")){ memberUi.pw = null; renderMembers(); return; }
+    const pws = t.closest("[data-pwsave]"); if (pws){ const who = pws.dataset.pwsave, val = memberUi.pwValue.trim();
+      memberDo("memberSetPassword", { name: who, password: val }, { text: `Nieuw wachtwoord voor ${who} bewaard${who === myName ? "" : `; ${who} is overal uitgelogd`}. Geef het door:`, password: val }).then(ok2 => { if (ok2){ memberUi.pw = null; renderMembers(); } }); return; }
+    const dl = t.closest("[data-del]"); if (dl){ memberUi.del = dl.dataset.del; memberUi.pw = null; renderMembers(); return; }
+    if (t.closest("[data-delno]")){ memberUi.del = null; renderMembers(); return; }
+    const dy = t.closest("[data-delyes]"); if (dy){ const who = dy.dataset.delyes; memberDo("memberRemove", { name: who }, { text: `${who} is verwijderd en overal uitgelogd.` }).then(() => { memberUi.del = null; renderMembers(); }); return; }
+    const room = t.closest("[data-room]"); if (room){ go(room.dataset.room); return; }
+    // Voorwerpen op de kaart
+    const prop = t.closest("#castle [data-act]");
+    if (prop){
+      const act = prop.dataset.act;
+      if (act === "bookshelf") openLibrary();
+      else if (act === "lectern") openMembers();
+      else if (act === "guestbook") openGuests();
+      else if (act === "mirror") openHatEditor();
+      else if (act === "raven") openRaven();
+      return; // de boekenstapel (grimoires) is een gewone link
     }
-    micMuted = false;
-    showRoomView(false);
-    renderSidebar();
+    const por = t.closest("[data-portrait]");
+    if (por){
+      const name = por.dataset.portrait, on = state.members.find(m => m.name.toLowerCase() === name.toLowerCase());
+      if (on && name !== myName){ const r = por.getBoundingClientRect(); showChallengeMenu(r.left, r.bottom + 6, on.peerId, name); e.stopPropagation(); }
+      else openMembers();
+      return;
+    }
+    const seat = e.target.closest(".seat"); if (seat){ onSeatClick(seat, e); return; }
+    const ch = e.target.closest("[data-challenge]"); if (ch){ sendChallenge(ch.dataset.challenge, ch.dataset.name); return; }
+  });
+  async function saveEdit(){
+    const id = editingNote, text = (editDraft || "").trim(); if (!id || !text) return;
+    const ok = await mutate("noteEdit", { key: keyOf(openItem), id, text }, keyOf(openItem));
+    if (ok){ editingNote = null; renderThread(); }
   }
-
-  // ---------- UI-koppeling ----------
-  (function initUi(){
-    const settings = loadCcSettings();
-    ccServerUrl = settings.serverUrl;
-    document.getElementById("cc-server-url").value = ccServerUrl;
-
-    document.getElementById("cc-btn-advanced-toggle").addEventListener("click", () => {
-      const panel = document.getElementById("cc-advanced-panel");
-      panel.style.display = panel.style.display === "none" ? "flex" : "none";
-    });
-    document.getElementById("cc-btn-server-apply").addEventListener("click", () => {
-      const val = (document.getElementById("cc-server-url").value || "").trim();
-      if (!val) return;
-      ccServerUrl = val;
-      saveCcSettings(ccServerUrl);
-      ccIntentionalClose = true;
-      if (ccReconnectTimer){ clearTimeout(ccReconnectTimer); ccReconnectTimer = null; }
-      if (ccSocket){ try { ccSocket.close(); } catch(e){ /* ignore */ } }
-      ccLeaveRoom();
-      ccConnectLobby();
-    });
-
-    document.getElementById("cr-btn-mute").addEventListener("click", () => {
-      micMuted = !micMuted;
-      applyMicMuteState();
-      renderPeers();
-    });
-    document.getElementById("cr-btn-deafen").addEventListener("click", () => {
-      deafened = !deafened;
-      applyDeafenState();
-    });
-    document.getElementById("cr-btn-leave").addEventListener("click", ccLeaveRoom);
-
-    document.getElementById("cc-challenge-accept").addEventListener("click", acceptIncomingChallenge);
-    document.getElementById("cc-challenge-decline").addEventListener("click", declineIncomingChallenge);
-
-    const crChatInput = document.getElementById("cr-chat-input");
-    const crChatSend = document.getElementById("cr-chat-send");
-    function doSendRoomChat(){
-      const val = crChatInput.value;
-      if (!val || !val.trim()) return;
-      sendRoomChatMessage(val);
-      crChatInput.value = "";
-      crChatInput.focus();
+  document.addEventListener("input", e => {
+    const t = e.target;
+    if (t.id === "note-new" && openItem) drafts[keyOf(openItem)] = t.value;
+    else if (t.id === "note-edit") editDraft = t.value;
+    else if (t.id === "pick-q"){ pick.q = t.value; const pos = t.selectionStart; renderPicker(); const f = $("pick-q"); f.focus(); f.setSelectionRange(pos, pos); }
+    else if (t.id === "pick-other-input") pick.other = t.value;
+    else if (t.id === "ma-name") memberUi.add.name = t.value;
+    else if (t.id === "ma-pw") memberUi.add.password = t.value;
+    else if (t.dataset && t.dataset.pwfor) memberUi.pwValue = t.value;
+    else if (t.id === "arch-q"){ arch.q = t.value; const pos = t.selectionStart; renderLibrary(); const f = $("arch-q"); f.focus(); f.setSelectionRange(pos, pos); }
+  });
+  document.addEventListener("change", e => {
+    const t = e.target;
+    if (t.id === "arch-meeting"){ arch.meeting = t.value; renderLibrary(); }
+    else if (t.id === "ma-role") memberUi.add.role = t.value;
+    else if (t.dataset && t.dataset.rolefor){ const who = t.dataset.rolefor, role = t.value;
+      memberDo("memberSetRole", { name: who, role }, { text: `${who} is nu ${ROLE_LABEL[role]}.` }).then(() => { if (who === myName) loadMembers(); }); }
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey)) return;
+    if (e.target.id === "note-new"){ e.preventDefault(); addNoteFromComposer(); }
+    else if (e.target.id === "note-edit"){ e.preventDefault(); saveEdit(); }
+  });
+  document.addEventListener("submit", e => {
+    if (e.target.id === "member-add"){
+      e.preventDefault();
+      const a = memberUi.add, name = a.name.trim(), password = a.password.trim();
+      if (!name || password.length < 8){ memberUi.notice = { err: "Geef een naam en een wachtwoord van minstens 8 tekens." }; renderMembers(); return; }
+      memberDo("memberAdd", { name, role: a.role, password }, { text: `${name} is aangemaakt als ${ROLE_LABEL[a.role]}. Geef dit wachtwoord door:`, password })
+        .then(ok2 => { if (ok2){ memberUi.add = { name: "", role: "apprentice", password: "" }; renderMembers(); } });
+      return;
     }
-    crChatSend.addEventListener("click", doSendRoomChat);
-    crChatInput.addEventListener("keydown", (e) => { if (e.key === "Enter") doSendRoomChat(); });
+    if (e.target.id !== "pick-other") return;
+    e.preventDefault();
+    const title = (pick.other || "").trim(); if (!title) return;
+    pick.other = ""; putOnTable({ kind: "andere", ref: slug(title), title });
+  });
+  $("dlg-thread").addEventListener("close", () => { openItem = null; editingNote = null; confirmDel = null; });
+  ["dlg-pick", "dlg-thread", "dlg-lib", "dlg-members", "dlg-guests"].forEach(id => $(id).addEventListener("click", e => { if (e.target === $(id)) $(id).close(); }));
+  $("btn-standup").addEventListener("click", () => ccSend({ type: "seat-leave" }));
+  $("btn-mute").addEventListener("click", () => { micMuted = !micMuted; applyMicMute(); renderVoicebar(); renderScenes(); });
+  $("btn-deafen").addEventListener("click", () => { deafened = !deafened; applyDeafen(); renderVoicebar(); });
+  $("btn-locate").addEventListener("click", () => {
+    const id = mySeatId(); if (!id) return;
+    const p = CASTLE.SEATS[placeOf(id)][Number(id.split("-")[1])]; if (p) zoomToBox([p[0] - 260, p[1] - 180, 520, 360], 0);
+  });
+  $("raven-btn").addEventListener("click", e => { if ($("raven-panel").hidden) openRaven(); else closeRaven(); e.stopPropagation(); });
+  document.addEventListener("click", e => { if (!e.target.closest("#raven") && !e.target.closest("[data-act=raven]")) closeRaven(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeRaven(); });
+  $("chat-form").addEventListener("submit", e => {
+    e.preventDefault();
+    const v = $("chat-input").value.trim(); if (!v) return;
+    if (!connected){ setStatus("Nog niet verbonden — je bericht is niet verstuurd.", "err"); return; }
+    ccSend({ type: "house-chat", text: v }); $("chat-input").value = "";
+  });
+  $("cc-challenge-accept").addEventListener("click", acceptChallenge);
+  $("cc-challenge-decline").addEventListener("click", declineChallenge);
+  window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h) go(h); });
 
-    // ---- Raaf-aankondiging: knoppen ----
-    const ravenPanel = document.getElementById("cc-raven-panel");
-    ravenPanel.style.display = "none"; // standaard dicht, cfr. de bell-icoon-conventie van whatsapp/sms
-    document.getElementById("cc-raven-btn").addEventListener("click", () => {
-      ravenPanelOpen = !ravenPanelOpen;
-      ravenPanel.style.display = ravenPanelOpen ? "flex" : "none";
-      if (ravenPanelOpen) renderRavenWidget();
+  (function initSettings(){
+    try { const s = JSON.parse(localStorage.getItem(CC_SETTINGS_KEY) || "{}"); ccServerUrl = s.serverUrl || CC_DEFAULT_SERVER_URL; } catch (e){}
+    $("cc-server-url").value = ccServerUrl;
+    $("cc-btn-advanced-toggle").addEventListener("click", () => { const p = $("cc-advanced-panel"); p.style.display = p.style.display === "none" ? "flex" : "none"; });
+    $("cc-btn-server-apply").addEventListener("click", () => {
+      const v = ($("cc-server-url").value || "").trim(); if (!v) return;
+      ccServerUrl = v; try { localStorage.setItem(CC_SETTINGS_KEY, JSON.stringify({ serverUrl: v })); } catch (e){}
+      if (voiceRoom) leaveVoice();
+      ccIntentionalClose = true; if (ccSocket) try { ccSocket.close(); } catch (e){}
+      connect();
     });
-    document.getElementById("cc-raven-save").addEventListener("click", saveCouncilData);
-    // Typen/aanvinken in het raaf-paneel markeert eveneens als "niet
-    // opgeslagen" — pas een klik op 💾 zet het effectief op Drive.
-    document.getElementById("cc-raven-text").addEventListener("input", markCouncilDirty);
-    document.getElementById("cc-raven-active").addEventListener("change", markCouncilDirty);
-
-    // ---- Forum: knoppen ----
-    document.getElementById("cc-forum-save").addEventListener("click", saveCouncilData);
-    document.getElementById("cc-forum-refresh").addEventListener("click", loadCouncilData);
-    document.getElementById("cc-forum-new-sub").addEventListener("click", () => {
-      const name = prompt("Naam van het nieuwe subforum:");
-      if (!name || !name.trim()) return;
-      createSubforum(name.trim());
-    });
-
-    renderSidebar();
   })();
 
-  // Waarschuw bij het sluiten/verlaten van het tabblad als er nog
-  // niet-opgeslagen raaf/forum-wijzigingen zijn (enkel lokaal, nog niet via
-  // 💾 weggeschreven) — anders zijn die stilletjes weg.
-  window.addEventListener("beforeunload", function(e){
-    if (!councilDirty) return;
-    e.preventDefault();
-    e.returnValue = "";
-  });
+  if (window.self !== window.top){ const bar = $("drive-bar"); if (bar) bar.style.display = "none"; }
 
-  if (window.self !== window.top){
-    const bar = document.getElementById("drive-bar");
-    if (bar) bar.style.display = "none";
-  }
-
-  // ---------- Login / Drive-sync (gedeelde module, ongewijzigd) ----------
-  // Enkel gebruikt als toegangspoort (consistent met de andere modules) en
-  // om de ingevulde naam over te nemen als weergavenaam in de council-room.
-  // Geen meeting-/regelgeving-data meer nodig van Drive in deze module.
-  // Andere modules/tabs kunnen na een hoedwijziging een
-  // "wizards:hat-updated"-boodschap sturen (zie hat-avatar.js) — de
-  // drive-bar-bubbel zelf update dan al via shared/drive-auth.js, maar hier
-  // wordt bovendien de council-peerkaart EN de vergadertafel (die elk hun
-  // eigen canvas tekenen) herrenderd. Dit is enkel een postMessage BINNEN
-  // dezelfde browser/shell (tussen iframes/tabs van jezelf) — daarom sturen
-  // we de wijziging hier ook via de websocket door als "hat-sync", zodat
-  // ANDERE spelers ze ook live zien, in plaats van pas na hun eigen volgende
-  // volledige Drive-sync/herlogin. (De raaf/het forum gebruiken sinds kort
-  // geen vergelijkbare live-broadcast meer — zie de 💾/🔄-knoppen hierboven.)
-  window.addEventListener("message", function(e){
+  // Hoedwijziging in dit of een ander tabblad van de shell: hertekenen en live doorgeven aan de anderen.
+  window.addEventListener("message", e => {
     if (!e.data || e.data.type !== "wizards:hat-updated" || !window.HatAvatar) return;
     HatAvatar.setHatInCache(e.data.username, e.data.config);
-    renderPeers();
-    renderMeetingTable();
+    renderAll();
     if (e.data.username) ccSend({ type: "hat-sync", username: e.data.username, config: e.data.config });
   });
+
+  initMap();
+  renderAll(); renderChat(); renderRaven();
+  { const h = location.hash.slice(1); if (ROOMS.some(r => r.id === h)) setTimeout(() => go(h), 50); }
 
   DriveAuth.initLoginOverlay({
     appTitle: "Wizards — Wizard Council",
     onSuccess: function(data, session){
-      // De hoed-avatarbubbel in de drive-bar wordt al centraal gerenderd
-      // door shared/drive-auth.js (updateDriveUserLabel), vóór deze callback.
       myName = session.username || "Speler";
-      driveData = data;
       drivePassword = session.password;
-      renderRavenWidget();
-      renderForumSublist();
-      ccConnectLobby();
+      if (data && data.hats && window.HatAvatar) HatAvatar.setHats(data.hats);
+      collection = (data && Array.isArray(data.collection)) ? data.collection : [];
+      if (data && data.me) me = data.me;
+      loadCouncil(); loadRoadmap(); loadMembers();
+      renderAll();
+      loadRaven(); setInterval(loadRaven, 10 * 60 * 1000);
+      connect();
     }
   });
-
 })();
 </script>
 </body>
