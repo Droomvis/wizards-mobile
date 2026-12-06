@@ -85,6 +85,37 @@
   .seat-panel .seat-heading{ font-family: var(--font-display); color: var(--gold-soft); font-size:14px; margin-bottom:2px; }
 
 
+  /* Regelsvenster (ROADMAP 3.1, 2026-12-06): woordenlijst + volledige spelregels uit shared/rules-text.js */
+  #arena-rules-overlay{
+    position:fixed; inset:0; z-index:8500; display:none; align-items:center; justify-content:center;
+    background: rgba(10,8,14,0.78); backdrop-filter: blur(2px); padding:24px;
+  }
+  #arena-rules-overlay.open{ display:flex; }
+  .rules-search{ width:100%; box-sizing:border-box; padding:7px 10px; margin-bottom:10px; background: var(--panel-2); color: var(--ink-light);
+    border:1px solid var(--border); border-radius:6px; font-size:13px; }
+  .rules-kw-list{ display:grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap:8px; }
+  .rules-kw-item{ background: var(--panel-2); border:1px solid var(--border-soft); border-radius:7px; padding:7px 10px; }
+  .rules-kw-term{ font-weight:bold; color: var(--gold-soft); display:flex; justify-content:space-between; gap:8px; }
+  .rules-kw-term a, .rules-doc a.rules-sec{ color: var(--ink-dim); font-weight:normal; font-size:11px; cursor:pointer; text-decoration:underline dotted; }
+  .rules-kw-alias{ font-size:10.5px; color: var(--ink-dim); margin-top:1px; }
+  .rules-kw-text{ font-size:12.5px; line-height:1.4; margin-top:3px; }
+  .rules-empty{ color: var(--ink-dim); font-style:italic; }
+  .rules-toc{ display:flex; flex-wrap:wrap; gap:4px 10px; margin-bottom:10px; font-size:12px; }
+  .rules-toc a{ color: var(--gold-soft); cursor:pointer; }
+  .rules-doc{ line-height:1.5; }
+  .rules-doc h1{ font-family: var(--font-display); color: var(--gold-soft); font-size:18px; font-weight:normal; margin:4px 0 8px; }
+  .rules-doc h2{ font-family: var(--font-display); color: var(--gold-soft); font-size:15px; font-weight:normal; margin:18px 0 6px;
+    border-bottom:1px solid var(--border-soft); padding-bottom:3px; }
+  .rules-doc h3{ color: var(--gold-soft); font-size:13px; margin:12px 0 4px; }
+  .rules-doc p, .rules-doc li{ font-size:13px; }
+  .rules-doc blockquote{ margin:6px 0; padding:4px 10px; border-left:3px solid var(--border); color: var(--ink-dim); font-size:12px; }
+  .rules-doc code{ font-size:11.5px; background: var(--panel-2); padding:0 3px; border-radius:3px; }
+  .rules-table{ border-collapse:collapse; width:100%; margin:6px 0 10px; font-size:12px; }
+  .rules-table th, .rules-table td{ padding:4px 7px; border-bottom:1px solid var(--border-soft); text-align:left; vertical-align:top; }
+  .rules-table th{ color: var(--ink-dim); font-weight:normal; text-transform:uppercase; font-size:10.5px; letter-spacing:0.4px; }
+  .rules-hit{ outline:2px solid var(--gold); outline-offset:2px; border-radius:3px; }
+  .zoom-kw .kw-legend{ width:280px; margin-top:8px; }
+
   /* Statistiekenpaneel (ROADMAP 2.3, 2026-12-06) */
   #arena-stats-overlay{
     position:fixed; inset:0; z-index:8500; display:none; align-items:center; justify-content:center;
@@ -217,6 +248,26 @@
   .counter-box.stack-damage-x .c-label{ min-width:auto; font-weight:bold; }
   .counter-box.stack-damage-x input{ width:34px; font-size:12px; padding:2px 1px; }
   .stack-damage-take-btn{ width:100%; }
+  /* ROADMAP 3.2: blokkeren (offeren) in de damage-entry. */
+  .stack-damage-box.has-block{ width:250px; }
+  .stack-block{ display:flex; flex-direction:column; gap:3px; padding:4px 5px; border-radius:6px; background: var(--panel-2); border:1px dashed var(--border); }
+  .stack-block-head{ font-size:9.5px; color: var(--gold-soft); line-height:1.3; }
+  .stack-block-chips{ display:flex; flex-wrap:wrap; gap:3px; }
+  .block-chip{ font-size:9.5px; padding:2px 6px; border-radius:10px; border:1px solid var(--border); background: var(--panel); color: var(--ink);
+    cursor:pointer; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:inherit; }
+  .block-chip b{ color: var(--dmg-color, var(--gold)); margin-left:3px; }
+  .block-chip.on{ background: var(--dmg-color, var(--gold)); border-color: var(--dmg-color, var(--gold)); color:#111; }
+  .block-chip.on b{ color:#111; }
+  .block-chip:disabled{ cursor:default; opacity:0.75; }
+  .block-chip:not(:disabled):hover{ border-color: var(--gold); }
+  .stack-block-sum{ font-size:9px; color: var(--ink-muted); line-height:1.35; }
+  .stack-block-sum strong{ color: var(--ink); }
+  details.stack-damage-manual > summary{ font-size:8.5px; color: var(--ink-dim); cursor:pointer; list-style:none; }
+  details.stack-damage-manual > summary::-webkit-details-marker{ display:none; }
+  details.stack-damage-manual[open] > summary{ margin-bottom:3px; }
+  .arena-chip.is-blocking{ outline:2px dashed var(--gold); outline-offset:1px; }
+  .arena-chip.is-blocking::after{ content:"🛡 offer"; position:absolute; right:-4px; top:-8px; font-size:9px; padding:0 4px; border-radius:6px; z-index:2;
+    background: var(--gold); color:#111; font-weight:bold; pointer-events:none; }
 
   body.zen-mode{ overflow:hidden; }
   body.zen-mode #drive-bar{ display:none !important; }
@@ -252,6 +303,8 @@
     flex:1; min-width:0; max-width:1000px; height:100%; position:relative; z-index:1;
     display:flex; align-items:center; justify-content:center; flex-wrap:wrap;
     align-content:center;
+    /* 3.2: een hoge damage-entry (blokkeren) mag bovenaan niet wegvallen: "safe" centreert enkel als het past. */
+    align-items: safe center; align-content: safe center;
     gap:4px; padding:6px 10px;
     overflow-y:auto;
   }
@@ -987,6 +1040,7 @@
       <button type="button" class="btn btn-subtle" id="mp-btn-disconnect-board" style="display:none;">Verbreek</button>
       <button type="button" class="btn btn-subtle" id="mp-btn-takehost-board" style="display:none;" title="De host is weg: neem zijn rol over (jouw stand wordt dan de leidende)">Word host</button>
       <button type="button" class="btn btn-subtle" id="mp-btn-reset-board" style="display:none;" title="Wis de opgeslagen stand van deze room en zet eigen oude sessies (zelfde naam) buiten">Room legen</button>
+      <button class="btn" id="btn-rules" title="Spelregels en uitleg van de keywords (ook: hover over een kaart)">📖 Regels</button>
       <button class="btn" id="btn-stats" title="Statistieken van deze partij en de uitslagenhistoriek">📊 Statistieken</button>
       <button class="btn" id="btn-bot-toggle" style="display:none;" title="Pauzeer of hervat de bot (speler 2)">🤖 Bot</button>
       <button class="btn" id="btn-arena-flip" title="Wissel welke speler bovenaan/onderaan staat, voor jouw eigen point of view">🔄 Scherm flippen</button>
@@ -1009,6 +1063,8 @@
 <script src="shared/ai-player.js"></script>
 <script src="shared/game-sim.js"></script>
 <script src="shared/card-render.js"></script>
+<script src="shared/rules-text.js"></script>
+<script src="shared/rules-glossary.js"></script>
 <script src="shared/hat-avatar.js"></script>
 <script src="shared/drive-auth.js"></script>
 <script>
@@ -1951,6 +2007,7 @@
           <div style="position:relative;">
             ${card ? buildCardFrameHtml(card) : `<div class="card-frame"><div class="chip-name" style="color:var(--ink-dim); margin:20px;">Verwijderde kaart</div></div>`}
             ${ci.tapped ? `<span class="arena-zoom-tapped-tag">TAP</span>` : ""}
+            ${(card && typeof buildKeywordLegendHtml === "function") ? `<div class="zoom-kw">${buildKeywordLegendHtml(card)}</div>` : ""}
           </div>
           <div class="arena-zoom-panel">
             <button type="button" class="btn primary zoom-tap-btn" id="zoom-tap-btn">${ci.tapped ? "↺ Ready maken" : "⤵ Exhaust"}</button>
@@ -2173,6 +2230,11 @@
     }
     if (mpDispatchCommand("takeStackDamage", [entryId, chosenType || null])) return;
     engine.takeStackDamage(clientOwnedPlayerIdx(), entryId, chosenType || null);
+  }
+  // ROADMAP 3.2: een kaart aan-/afvinken als blokker op een damage-entry (enkel het doelwit; de engine controleert).
+  function toggleStackDamageBlocker(entryId, ref){
+    if (mpDispatchCommand("toggleStackDamageBlocker", [entryId, ref])) return;
+    notifyRefusal(engine.toggleStackDamageBlocker(clientOwnedPlayerIdx(), entryId, ref));
   }
   // Big bang (Hiaat 7, Flying): een Minion met Flying mag ook een kaart van de tegenstander in dezelfde soort zone kiezen.
   function activateMinionAttack(playerIdx, zone, instanceId, targetRef){
@@ -2571,6 +2633,71 @@
 
   document.getElementById("btn-stats").addEventListener("click", () => { statsView.confirmClear = false; arenaStatsOverlay.open({}); });
 
+  // ---------- Regelsvenster (ROADMAP 3.1, 2026-12-06) ----------
+  // Twee tabbladen: "Keywords" (de tabel uit Spelregels.md §11, doorzoekbaar) en "Spelregels" (de volledige tekst).
+  // Een sectieverwijzing (§8) springt naar die sectie. Bron: shared/rules-text.js, gegenereerd uit docs/spelregels/Spelregels.md.
+  const rulesView = { tab: "keywords", query: "", jump: null };
+  function rulesSecLink(sec){
+    const m = String(sec || "").match(/§\s*(\d+)/);
+    return m ? `<a class="rules-sec" data-rules-jump="${m[1]}" title="Naar sectie ${m[1]} van de spelregels">${escapeHtml(sec)}</a>` : escapeHtml(sec || "");
+  }
+  function rulesKeywordsHtml(){
+    const list = searchRulesGlossary(rulesView.query);
+    if (!rulesGlossaryList().length) return `<div class="rules-empty">Geen keywords geladen (shared/rules-text.js ontbreekt).</div>`;
+    if (!list.length) return `<div class="rules-empty">Niets gevonden voor "${escapeHtml(rulesView.query)}".</div>`;
+    return `<div class="rules-kw-list">` + list.map(e => `<div class="rules-kw-item">
+      <div class="rules-kw-term"><span>${escapeHtml(e.term)}</span>${rulesSecLink(e.section)}</div>
+      ${(e.aliases && e.aliases.length) ? `<div class="rules-kw-alias">ook: ${e.aliases.map(escapeHtml).join(", ")}</div>` : ""}
+      <div class="rules-kw-text">${escapeHtml(e.text)}</div></div>`).join("") + `</div>`;
+  }
+  function rulesDocHtml(){
+    const md = (typeof RULES_MARKDOWN === "string") ? RULES_MARKDOWN : "";
+    if (!md) return `<div class="rules-empty">De spelregels zijn niet geladen (shared/rules-text.js ontbreekt).</div>`;
+    const toc = (md.match(/^## .+$/gm) || []).map(h => {
+      const t = h.replace(/^##\s+/, "");
+      const m = t.match(/^(\d+)\./);
+      return m ? `<a data-rules-jump="${m[1]}">${escapeHtml(t)}</a>` : "";
+    }).filter(Boolean).join("");
+    return `<div class="rules-toc">${toc}</div><div class="rules-doc">${renderRulesMarkdown(md)}</div>`;
+  }
+  const arenaRulesOverlay = createOverlayManager({
+    id: "arena-rules-overlay",
+    mount: () => document.getElementById("view-arena"),
+    renderContent(el, state, ctx){
+      el.innerHTML = `<div class="stats-box">
+        <h3>📖 Spelregels${typeof RULES_VERSION === "string" && RULES_VERSION ? ` <span style="font-size:11px; color:var(--ink-dim);">versie ${escapeHtml(RULES_VERSION)}</span>` : ""}</h3>
+        <button type="button" class="stats-close" title="Sluiten">×</button>
+        <div class="stats-tabs">
+          <button type="button" class="btn ${rulesView.tab === "keywords" ? "active" : ""}" data-rules-tab="keywords">Keywords</button>
+          <button type="button" class="btn ${rulesView.tab === "doc" ? "active" : ""}" data-rules-tab="doc">Volledige spelregels</button>
+        </div>
+        ${rulesView.tab === "keywords" ? `<input type="search" class="rules-search" id="rules-search" placeholder="Zoek een keyword of een woord in de uitleg …" value="${escapeHtml(rulesView.query).replace(/"/g, "&quot;")}">` + `<div id="rules-kw-mount">${rulesKeywordsHtml()}</div>` : rulesDocHtml()}
+      </div>`;
+      el.querySelector(".stats-close").addEventListener("click", ctx.close);
+      el.querySelectorAll("[data-rules-tab]").forEach(b => b.addEventListener("click", () => { rulesView.tab = b.dataset.rulesTab; ctx.render(); }));
+      const bindJumps = (root) => root.querySelectorAll("[data-rules-jump]").forEach(a => a.addEventListener("click", () => {
+        rulesView.tab = "doc"; rulesView.jump = a.dataset.rulesJump; ctx.render();
+      }));
+      bindJumps(el);
+      const search = el.querySelector("#rules-search");
+      if (search){
+        search.addEventListener("input", () => {
+          rulesView.query = search.value;
+          const mount = el.querySelector("#rules-kw-mount");
+          mount.innerHTML = rulesKeywordsHtml();
+          bindJumps(mount);
+        });
+        if (!state || !state.noFocus) setTimeout(() => { try { search.focus(); } catch (e) {} }, 0);
+      }
+      if (rulesView.tab === "doc" && rulesView.jump){
+        const target = el.querySelector("#rules-" + rulesView.jump);
+        rulesView.jump = null;
+        if (target) setTimeout(() => { target.scrollIntoView({ block: "start" }); target.classList.add("rules-hit"); setTimeout(() => target.classList.remove("rules-hit"), 1500); }, 0);
+      }
+    }
+  });
+  document.getElementById("btn-rules").addEventListener("click", () => arenaRulesOverlay.open({}));
+
   // ---------- Simulatiepaneel (ROADMAP 2.6, 2026-12-06) ----------
   // Speelt N partijen met shared/game-sim.js op de decks en stats van de setup, in porties zodat de pagina bruikbaar blijft.
   let simRunning = false;
@@ -2879,10 +3006,17 @@
     return html;
   }
 
+  // ROADMAP 3.2: is deze kaart aangevinkt als blokker op de bovenste damage-entry? (markering op het bord)
+  function isChosenBlocker(instanceId){
+    const st = arena && arena.stack;
+    const top = st && st.length ? st[st.length - 1] : null;
+    return !!(top && top.isDamage && !top.noBlock && Array.isArray(top.blockers) && top.blockers.some(r => r.instanceId === instanceId));
+  }
+
   function buildArenaCardNode(playerIdx, zone, ci, sizeClass){
     const card = findCard(ci.cardId);
     const wrap = document.createElement("div");
-    wrap.className = "arena-chip " + sizeClass + (ci.tapped ? " tapped" : "");
+    wrap.className = "arena-chip " + sizeClass + (ci.tapped ? " tapped" : "") + (isChosenBlocker(ci.instanceId) ? " is-blocking" : "");
     wrap.dataset.playerIdx = (playerIdx === null || playerIdx === undefined) ? "" : String(playerIdx);
     wrap.dataset.zone = zone;
     wrap.dataset.instanceId = ci.instanceId;
@@ -2920,7 +3054,8 @@
   function showArenaPreview(triggerEl, card){
     if (!card) return;
     const el = ensureArenaPreviewEl();
-    el.innerHTML = buildCardFrameHtml(card);
+    // ROADMAP 3.1: kaart + uitleg van haar keywords (shared/rules-glossary.js).
+    el.innerHTML = (typeof buildCardPreviewHtml === "function") ? buildCardPreviewHtml(card) : buildCardFrameHtml(card);
     el.style.display = "block";
     const tr = triggerEl.getBoundingClientRect();
     requestAnimationFrame(() => {
@@ -3739,9 +3874,10 @@
     scheduleBotTick();
   }
 
-  // Damage-entry op de stack (geen kaart): kop, bron → doelwit, X-stepper en de
-  // "Take X ... damage"-knop. X mag door elke client aangepast worden (manuele
-  // mitigatie), de knop enkel door de client van het doelwit.
+  // Damage-entry op de stack (geen kaart): kop, bron → doelwit, blokkeren (ROADMAP 3.2) en de "Take X ... damage"-knop.
+  // Blokkeren: het doelwit vinkt kaarten uit de getroffen zone aan (entry.blockers, in de arena-state, dus ook zichtbaar
+  // voor de tegenstander); bij het nemen worden ze geofferd en trekken ze hun stat af. De X-stepper (manueel verrekenen)
+  // staat bij "Volledige regels" achter "✎ handmatig"; zonder automatisch schild staat hij er gewoon.
   function buildStackDamageNode(entry, isTop){
     const wrap = document.createElement("div");
     wrap.className = "arena-stack-card arena-stack-damage";
@@ -3758,26 +3894,40 @@
     const tCard = tInst ? findCard(tInst.cardId) : null;
     const sourceTxt = (entry.sourceLabel || (caster ? caster.name : "?")) + " → " + (tRef ? `"${tCard ? (tCard.name || "(naamloos)") : "?"}" van ${targetName}` : targetName);
     const amount = Math.max(0, parseInt(entry.amount, 10) || 0);
-    // Schild-specificatie (2026-12-05): toon vooraf hoeveel het schild opvangt.
+
+    const resolveOn = !arena.settings || arena.settings.resolveEnabled !== false;
+    const owned = clientOwnedPlayerIdx();
+    const isTarget = owned === null || owned === entry.targetIdx;
+
+    // ROADMAP 3.2: blokkeren. Kandidaten uit de getroffen zone; de som van de aangevinkte kaarten gaat van de schade af.
+    const candidates = (!tRef && !entry.noBlock) ? engine.stackDamageBlockCandidates(entry.instanceId) : [];
+    const chosenIds = (entry.blockers || []).map(r => r.instanceId);
+    const chosen = candidates.filter(c => chosenIds.includes(c.ref.instanceId));
+    const blocked = chosen.reduce((sum, c) => sum + c.value, 0);
+    const afterBlock = Math.max(0, amount - blocked);
+
+    // Schild-specificatie (2026-12-05): toon vooraf hoeveel het schild opvangt (na het blokkeren; prevent niet meegerekend).
     const shieldOn = !tRef && !!(arena.settings && arena.settings.shieldEffects);
     const shieldKey = { body: "bodyShield", mind: "mindShield", soul: "soulShield" }[type];
     const shieldNow = (shieldOn && target && target.counters && shieldKey) ? Math.max(0, parseInt(target.counters[shieldKey], 10) || 0) : 0;
-    const absorbs = Math.min(shieldNow, amount);
+    const absorbs = Math.min(shieldNow, afterBlock);
 
     const box = document.createElement("div");
-    box.className = "stack-damage-box";
+    box.className = "stack-damage-box" + (candidates.length ? " has-block" : "");
     box.style.setProperty("--dmg-color", `var(--stat-${type})`);
-    box.innerHTML = `
-      <div class="stack-damage-head">💥 ${DAMAGE_TYPE_ICONS[type] || ""} ${escapeHtml(label)} damage</div>
-      <div class="stack-damage-source" title="${escapeHtml(sourceTxt)}">${escapeHtml(sourceTxt)}</div>
-      <div class="counter-box stack-damage-x" title="${shieldOn ? "Pas X aan om offers/prevent manueel te verrekenen; het schild gaat automatisch" : "Pas X aan om schild/offers/prevent manueel te verrekenen"}">
+    const manualChanged = entry.baseAmount !== undefined && entry.baseAmount !== amount;
+    const stepperHtml = `
+      <div class="counter-box stack-damage-x" title="${shieldOn ? "Pas X aan om iets manueel te verrekenen (blokkeren, schild en prevent gaan automatisch)" : "Pas X aan om schild/offers/prevent manueel te verrekenen"}">
         <span class="c-label">X</span>
         <button type="button" class="c-minus">−</button>
         <input type="number" class="c-value" value="${amount}" min="0">
         <button type="button" class="c-plus">+</button>
       </div>
-      ${(entry.baseAmount !== undefined && entry.baseAmount !== amount) ? `<div class="stack-damage-orig">oorspronkelijk ${escapeHtml(String(entry.baseAmount))}</div>` : ""}
-      ${absorbs > 0 ? `<div class="stack-damage-orig">🛡️ schild vangt ${absorbs} op, ${amount - absorbs} banisht</div>` : ""}
+      ${manualChanged ? `<div class="stack-damage-orig">oorspronkelijk ${escapeHtml(String(entry.baseAmount))}</div>` : ""}`;
+    box.innerHTML = `
+      <div class="stack-damage-head">💥 ${DAMAGE_TYPE_ICONS[type] || ""} ${escapeHtml(String(amount))} ${escapeHtml(label)} damage</div>
+      <div class="stack-damage-source" title="${escapeHtml(sourceTxt)}">${escapeHtml(sourceTxt)}</div>
+      ${shieldOn ? `<details class="stack-damage-manual"${manualChanged ? " open" : ""}><summary title="X manueel aanpassen">✎ handmatig</summary>${stepperHtml}</details>` : stepperHtml}
       ${entry.noBlock ? `<div class="stack-damage-orig" title="Stampede: offeren van kaarten uit spel vermindert deze schade niet (schild en prevent werken wel)">🐃 Stampede — offeren helpt niet</div>` : ""}
     `;
     if (entry.noBlock && entry.baseAmount !== undefined && amount <= entry.baseAmount){
@@ -3788,26 +3938,72 @@
     box.querySelector(".c-plus").addEventListener("click", () => setStackDamageAmount(entry.instanceId, amount + 1));
     box.querySelector(".c-value").addEventListener("change", (e) => setStackDamageAmount(entry.instanceId, e.target.value));
 
-    const resolveOn = !arena.settings || arena.settings.resolveEnabled !== false;
-    const owned = clientOwnedPlayerIdx();
-    const isTarget = owned === null || owned === entry.targetIdx;
+    if (candidates.length){
+      const canChoose = isTarget && resolveOn;
+      const zoneTxt = type === "untyped" ? "uit een zone (enkel die van het gekozen type telt)" : `uit je ${escapeHtml(label)}-zone`;
+      const blk = document.createElement("div");
+      blk.className = "stack-block";
+      blk.innerHTML = `<div class="stack-block-head" title="Elke geofferde kaart trekt haar volledige ${escapeHtml(label)}-stat af. Ze gaat naar de discard (een Destiny wordt gebanisht).">🛡 Blokkeren — offer ${zoneTxt}</div>
+        <div class="stack-block-chips"></div>`;
+      const chipsEl = blk.querySelector(".stack-block-chips");
+      candidates.forEach(c => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "block-chip" + (chosenIds.includes(c.ref.instanceId) ? " on" : "");
+        b.innerHTML = `${escapeHtml(c.name)}<b>−${c.value}</b>`;
+        b.disabled = !canChoose;
+        b.title = (canChoose ? (chosenIds.includes(c.ref.instanceId) ? "Klik: niet offeren" : "Klik: offeren om te blokkeren") : `${targetName} kiest`)
+          + ` — ${c.name}, ${ZONE_LABELS[c.ref.zone] || c.ref.zone}` + (c.isDestiny ? " (Destiny: wordt gebanisht)" : "");
+        b.addEventListener("click", () => toggleStackDamageBlocker(entry.instanceId, c.ref));
+        const card = findCard(c.cardId);
+        if (card){
+          b.addEventListener("mouseenter", () => showArenaPreview(b, card));
+          b.addEventListener("mouseleave", hideArenaPreview);
+        }
+        chipsEl.appendChild(b);
+      });
+      const sum = document.createElement("div");
+      sum.className = "stack-block-sum";
+      if (blocked > 0){
+        const rest = afterBlock - absorbs;
+        sum.innerHTML = `Offert ${chosen.length}: <strong>−${blocked}</strong> → <strong>${afterBlock}</strong> schade` +
+          (absorbs > 0 ? `, schild vangt ${absorbs}` : "") + (afterBlock > 0 ? `, ${rest} banisht` : "") + (blocked > amount ? " (meer dan nodig)" : "");
+      } else {
+        sum.textContent = canChoose ? "Niets aangevinkt: je neemt de volle schade." : (isTarget ? "" : `${targetName} kan blokkeren.`);
+      }
+      blk.appendChild(sum);
+      box.appendChild(blk);
+    } else if (absorbs > 0){
+      const sh = document.createElement("div");
+      sh.className = "stack-damage-orig";
+      sh.textContent = `🛡️ schild vangt ${absorbs} op, ${amount - absorbs} banisht`;
+      box.appendChild(sh);
+    }
+
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "btn primary stack-resolve-btn stack-damage-take-btn";
     btn.disabled = !isTop || !resolveOn || !isTarget;
-    btn.textContent = isTarget ? (tRef ? `Take ${amount} ${label} on card` : `Take ${amount} ${label} damage`) : `Wacht op ${targetName}`;
+    btn.textContent = !isTarget ? `Wacht op ${targetName}`
+      : tRef ? `Take ${amount} ${label} on card`
+      : blocked > 0 ? `Offer ${chosen.length} & take ${afterBlock} ${label}`
+      : `Take ${amount} ${label} damage`;
     btn.title = !resolveOn ? "Resolve-knoppen staan uit (tandwiel-menu)"
       : !isTop ? "Wacht op de kaart(en) erboven"
       : !isTarget ? `Enkel ${targetName} kan deze schade nemen`
       : tRef ? `De kaart krijgt ${amount} schadetellers`
+      : blocked > 0 ? `Offert ${chosen.map(c => c.name).join(", ")} en neemt dan ${afterBlock} schade (eerst prevent, dan het schild, de rest banisht: ${DAMAGE_TYPE_ZONE_TEXT[type] || "?"})`
       : `Banisht ${amount} kaart(en): ${DAMAGE_TYPE_ZONE_TEXT[type] || "?"}`;
     btn.addEventListener("click", () => takeStackDamage(entry.instanceId));
     box.appendChild(btn);
 
-    const hint = document.createElement("div");
-    hint.className = "stack-damage-hint";
-    hint.textContent = tRef ? "Schadetellers op de kaart (geen schild, geen banish)" : `Banisht: ${DAMAGE_TYPE_ZONE_TEXT[type] || "?"}`;
-    box.appendChild(hint);
+    // Met een blokkeerpaneel zegt de samenvatting al wat er gebanisht wordt; zonder blijft de korte uitleg.
+    if (!candidates.length){
+      const hint = document.createElement("div");
+      hint.className = "stack-damage-hint";
+      hint.textContent = tRef ? "Schadetellers op de kaart (geen schild, geen banish)" : `Banisht: ${DAMAGE_TYPE_ZONE_TEXT[type] || "?"}`;
+      box.appendChild(hint);
+    }
 
     wrap.appendChild(box);
     return wrap;
@@ -4773,6 +4969,7 @@
   const MP_COMMANDS = {
     takeStackInflict: (a, g) => engine.takeStackInflict(a, g[0]),
     takeStackDamage: (a, g) => engine.takeStackDamage(a, g[0], g[1] || null),
+    toggleStackDamageBlocker: (a, g) => engine.toggleStackDamageBlocker(a, g[0], g[1]),
     attackWithMinion: (a, g) => engine.attackWithMinion(a, g[0], g[1], g[2], g[3] || null),
     activateAbility: (a, g) => engine.activateAbility(a, g[0], g[1], g[2], g[3], g[4] || null),
     resolveConsult: (a, g) => engine.resolveConsult(a, g[0], g[1]),
@@ -4803,7 +5000,7 @@
   // alles wat met de stack, de beurt of de regels te maken heeft. De vrije acties (tellers, kaarten verplaatsen, tappen,
   // trekken, schudden ...) worden altijd uitgevoerd, anders zouden snelle klikken (bv. + + +) elkaar afwijzen.
   const MP_STRICT = {
-    takeStackInflict: 1, takeStackDamage: 1, attackWithMinion: 1, activateAbility: 1, resolveConsult: 1, cancelConsult: 1,
+    takeStackInflict: 1, takeStackDamage: 1, toggleStackDamageBlocker: 1, attackWithMinion: 1, activateAbility: 1, resolveConsult: 1, cancelConsult: 1,
     resolveStackTop: 1, finishEndTurn: 1, castFromZone: 1, toggleReady: 1
   };
 

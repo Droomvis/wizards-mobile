@@ -90,8 +90,11 @@ function buildCardFrameHtml(card){
   // gameText, om dubbele/tegenstrijdige waarden te vermijden (cfr. Body/
   // Mind/Soul, die ook als apart veld i.p.v. tekst op de kaart komen).
   // Enkel getoond zodra Slumber > 0.
+  // ROADMAP 3.1: keywords in de tekst krijgen hun uitleg uit de spelregels als tooltip (shared/rules-glossary.js +
+  // rules-text.js; zonder die bestanden blijft de tekst gewoon tekst).
+  const kw = (html) => (typeof annotateRulesText === "function") ? annotateRulesText(html) : html;
   const slumberLineHtml = card.slumber > 0
-    ? `<div class="card-keyword-line"><strong>Slumber ${escapeHtml(card.slumber)}</strong></div>`
+    ? `<div class="card-keyword-line"><strong>${kw("Slumber")} ${escapeHtml(card.slumber)}</strong></div>`
     : "";
 
   let flavorHtml = card.flavorText
@@ -115,7 +118,7 @@ function buildCardFrameHtml(card){
         </div>
         ${artHtml}
         ${slumberLineHtml}
-        <div class="card-text">${escapeHtml(card.gameText)}</div>
+        <div class="card-text">${kw(escapeHtml(card.gameText))}</div>
         ${flavorHtml}
         ${statsHtml}
         ${phaseHtml}
@@ -141,7 +144,8 @@ function ensureCardPreviewEl(){
 function showCardPreview(triggerEl, card){
   if (!card) return;
   const el = ensureCardPreviewEl();
-  el.innerHTML = buildCardFrameHtml(card);
+  // ROADMAP 3.1: met de spelregels geladen staat de uitleg van de keywords naast de kaart.
+  el.innerHTML = (typeof buildCardPreviewHtml === "function") ? buildCardPreviewHtml(card) : buildCardFrameHtml(card);
   el.style.display = "block";
   const tr = triggerEl.getBoundingClientRect();
   requestAnimationFrame(() => {

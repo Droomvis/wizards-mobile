@@ -304,6 +304,53 @@ function permanentStatusLabel(card, zone, counters){
   return isPermanentVulnerable(card, zone, counters) ? PERMANENT_DAMAGE_LABELS[zone] : "";
 }
 
+// ---- Blokkeren (ROADMAP 3.2, 2026-12-06) -------------------------------------
+// Blokkeermodel (Interpreter-specificatie sectie 3, vragen H/H2/I): wie Wizard-schade krijgt, mag Manifestations en
+// Destinies uit de GETROFFEN zone (Body-schade -> Body-zone, ...) offeren. Elke geofferde kaart trekt haar VOLLEDIGE
+// relevante stat af (met tijdelijke wijzigingen, nooit onder 0), de schade gaat niet onder nul, over-offeren mag.
+// Een geofferde kaart gaat naar de discard; een Destiny wordt gebanisht (algemene regel). Schade zonder type: de
+// kaarten mogen uit alle drie de zones komen; bij het nemen telt enkel de zone van het gekozen type.
+const BLOCK_ZONE_BY_TYPE = { body: "inPlayBody", mind: "inPlayMind", soul: "inPlaySoul" };
+function blockZonesFor(damageType){
+  if (BLOCK_ZONE_BY_TYPE[damageType]) return [BLOCK_ZONE_BY_TYPE[damageType]];
+  return damageType === "untyped" ? ["inPlayBody", "inPlayMind", "inPlaySoul"] : [];
+}
+// Mag deze kaart (in deze zone) schade van dit type blokkeren? Zuiver.
+function canBlockWith(card, zone, damageType){
+  return permanentTakesZoneDamage(card) && blockZonesFor(damageType).includes(zone);
+}
+// Hoeveel schade blokkeert deze kaart? = haar relevante stat in die zone (statMods tellen mee).
+function blockValueOf(card, zone, counters){
+  return permanentTakesZoneDamage(card) ? permanentRelevantStat(card, zone, counters) : 0;
+}
+// Alle kaarten waarmee speler playerIdx deze schade kan blokkeren:
+// [{ ref: { playerIdx, zone, instanceId }, cardId, name, value, isDestiny }]. Kaarten met waarde 0 doen niets en vallen weg.
+function blockCandidates(player, playerIdx, damageType, findCardFn){
+  const out = [];
+  if (!player) return out;
+  blockZonesFor(damageType).forEach(zone => (player[zone] || []).forEach(ci => {
+    const card = findCardFn ? findCardFn(ci.cardId) : null;
+    if (!card || !permanentTakesZoneDamage(card)) return;
+    const value = blockValueOf(card, zone, ci.counters);
+    if (value <= 0) return;
+    out.push({ ref: { playerIdx: playerIdx, zone: zone, instanceId: ci.instanceId }, cardId: ci.cardId, name: card.name || "(naamloos)",
+      value: value, isDestiny: card.type === "Destiny" });
+  }));
+  return out;
+}
+// Som van de blokkeerwaarden van een lijst refs (enkel geldige kandidaten, elke kaart één keer) voor dit type.
+function blockTotal(player, playerIdx, damageType, refs, findCardFn){
+  const cands = blockCandidates(player, playerIdx, damageType, findCardFn);
+  const seen = {};
+  return (refs || []).reduce((sum, r) => {
+    if (!r || seen[r.instanceId]) return sum;
+    const c = cands.find(x => x.ref.instanceId === r.instanceId && x.ref.zone === r.zone);
+    if (!c) return sum;
+    seen[r.instanceId] = true;
+    return sum + c.value;
+  }, 0);
+}
+
 // ---- banishForWizardDamage -------------------------------------------------
 // Gevolg van schade aan een WIZARD (los van de permanent-schaderegel hierboven,
 // die geldt voor schade aan een specifieke kaart-instantie): elk schadepunt
@@ -312,7 +359,7 @@ function permanentStatusLabel(card, zone, counters){
 // willekeurig uit de discard (cfr. Interpreter-specificatie sectie 3 stap 3 en
 // Gamerules-specificatie.txt 2f punt 3). Schild en offeren zitten er bewust NIET
 // in: het schild trekt absorbWithShield (hieronder) eerst af, offeren/blokkeren
-// gebeurt (voorlopig) manueel door het schadebedrag aan te passen.
+// doet de engine daarvoor (blockCandidates hierboven, ROADMAP 3.2).
 //
 // player: het player-object uit arena.players[idx]. Muteert dat object in-place
 // (kaarten gaan naar player.banished, met tapped/counters gereset zoals bij een

@@ -545,8 +545,8 @@ function createGameEngine(env){
   // van het doelwit kan op "Take X ... damage" klikken. Die client voert de
   // gevolgen uit (kaarten banishen) en de nieuwe stand gaat via saveArena()
   // naar de tegenstander, zoals elke andere wijziging.
-  // Mitigatie door kaarten offeren en "prevent"-effecten is nog MANUEEL: pas X
-  // aan vóór je klikt. Het SCHILD gaat sinds 2026-12-05 automatisch (setting
+  // Blokkeren (kaarten offeren) gaat sinds ROADMAP 3.2 via entry.blockers (zie setStackDamageBlockers); X kan nog
+  // manueel aangepast worden. Het SCHILD gaat sinds 2026-12-05 automatisch (setting
   // shieldEffects): het vangt eerst zoveel punten op als het groot is en zakt
   // daarmee (absorbWithShield). Wat overblijft banisht 1 kaart per punt: Body =
   // top van het deck, Mind = willekeurig uit de hand, Soul = willekeurig uit de
@@ -584,7 +584,7 @@ function createGameEngine(env){
     });
     if (opts.targetCardRef) A().stack[A().stack.length - 1].targetCardRef = opts.targetCardRef;
     // Stampede (auteur 2026-12-06): deze schade kan niet verminderd worden door kaarten uit spel te offeren (blokkeren).
-    // Offeren gebeurt (nog) met de X-teller: die kan dan niet onder baseAmount. Schild en PreventDamage werken wel.
+    // Geen blokkers (blockCheck) en de manuele X-teller kan niet onder baseAmount. Schild en PreventDamage werken wel.
     if (opts.noBlock) A().stack[A().stack.length - 1].noBlock = true;
     const caster = A().players[opts.casterIdx];
     const target = A().players[opts.targetIdx];
@@ -1865,17 +1865,75 @@ function createGameEngine(env){
     renderArenaBoard();
   }
 
+  // ---------- Blokkeren (ROADMAP 3.2, 2026-12-06) ----------
+  // De verdediger kiest vóór het nemen welke kaarten hij offert: entry.blockers = [{ playerIdx, zone, instanceId }].
+  // De keuze staat in de arena-state (beide clients zien ze); pas bij takeStackDamage worden de kaarten echt geofferd.
+  // Enkel op Wizard-schade (geen Flying-aanval op een kaart), niet bij Stampede (noBlock), enkel door het doelwit.
+  function blockCheck(actingIdx, entry){
+    if (!entry || !entry.isDamage) return { ok: false, reason: "geen schade-entry" };
+    if (entry.targetCardRef) return { ok: false, reason: "schade op een kaart kan je niet blokkeren" };
+    if (entry.noBlock) return { ok: false, reason: "Stampede: deze schade kan je niet verminderen door kaarten te offeren" };
+    if (actingIdx !== null && actingIdx !== undefined && actingIdx !== entry.targetIdx) return { ok: false, reason: "enkel het doelwit kan blokkeren" };
+    return { ok: true };
+  }
+  function stackDamageBlockCandidates(entryId){
+    const entry = A() && (A().stack || []).find(e => e && e.isDamage && e.instanceId === entryId);
+    if (!entry || !blockCheck(null, entry).ok) return [];
+    return blockCandidates(A().players[entry.targetIdx], entry.targetIdx, entry.damageType, findCard);
+  }
+  // Zet de hele keuze in één keer (ongeldige of dubbele refs vallen weg). Geeft { ok, total }.
+  function setStackDamageBlockers(actingIdx, entryId, refs, opts){
+    const entry = A() && (A().stack || []).find(e => e && e.isDamage && e.instanceId === entryId);
+    const chk = blockCheck(actingIdx, entry);
+    if (!chk.ok) return chk;
+    const cands = blockCandidates(A().players[entry.targetIdx], entry.targetIdx, entry.damageType, findCard);
+    const seen = {};
+    entry.blockers = (refs || []).filter(r => r && !seen[r.instanceId] && cands.some(c => c.ref.instanceId === r.instanceId && c.ref.zone === r.zone))
+      .map(r => { seen[r.instanceId] = true; return { playerIdx: entry.targetIdx, zone: r.zone, instanceId: r.instanceId }; });
+    if (!entry.blockers.length) delete entry.blockers;
+    const total = blockTotal(A().players[entry.targetIdx], entry.targetIdx, entry.damageType, entry.blockers, findCard);
+    if (!(opts && opts.silent)){ saveArena(); renderArenaBoard(); }
+    return { ok: true, total: total };
+  }
+  // Eén kaart aan- of afvinken als blokker (de knoppen in de damage-entry).
+  function toggleStackDamageBlocker(actingIdx, entryId, ref){
+    const entry = A() && (A().stack || []).find(e => e && e.isDamage && e.instanceId === entryId);
+    const chk = blockCheck(actingIdx, entry);
+    if (!chk.ok || !ref) return chk.ok ? { ok: false } : chk;
+    const cur = (entry.blockers || []).slice();
+    const i = cur.findIndex(r => r.instanceId === ref.instanceId);
+    if (i >= 0) cur.splice(i, 1); else cur.push(ref);
+    return setStackDamageBlockers(actingIdx, entryId, cur);
+  }
+  // Bij het nemen: offer de gekozen kaarten die nog geldig zijn (zone van het definitieve type) en geef de vermindering.
+  function applyBlockers(entry){
+    const res = { blocked: 0, names: [] };
+    if (!entry.blockers || !entry.blockers.length || entry.noBlock || entry.targetCardRef) return res;
+    const cands = blockCandidates(A().players[entry.targetIdx], entry.targetIdx, entry.damageType, findCard);
+    const chosen = [];
+    entry.blockers.forEach(r => {
+      const c = cands.find(x => x.ref.instanceId === r.instanceId && x.ref.zone === r.zone);
+      if (c && !chosen.includes(c)) chosen.push(c);
+    });
+    if (!chosen.length) return res;
+    chosen.forEach(c => { res.blocked += c.value; res.names.push(`${c.name} (${c.value})`); });
+    reactiveBlock(() => chosen.forEach(c => moveCardByEffect(c.ref, "Blokkeren", "Sacrifice")));
+    return res;
+  }
+
   // Klik op "Take X ... damage": enkel op de bovenste stack-entry, enkel door de
   // client van het doelwit (solo-modus: altijd), en enkel als Resolve aanstaat.
   // De entry wordt eerst van de stack gehaald, dus een dubbele klik of een
   // heraangeboden stand kan de schade niet twee keer toepassen.
   // chosenType (big bang): bij untyped schade kiest het doelwit het type bij het nemen; zonder keuze: { ok:false, choose:true }.
-  function takeStackDamage(actingIdx, entryId, chosenType){
+  // blockRefs (ROADMAP 3.2, optioneel): blokkers in één keer meegeven (AI, simulator, tests); anders geldt entry.blockers.
+  function takeStackDamage(actingIdx, entryId, chosenType, blockRefs){
     if (!A() || !Array.isArray(A().stack) || A().stack.length === 0) return;
     const entry = A().stack[A().stack.length - 1];
     if (!entry || !entry.isDamage || entry.instanceId !== entryId) return;
     if (A().settings && A().settings.resolveEnabled === false) return;
     if (actingIdx !== null && actingIdx !== undefined && actingIdx !== entry.targetIdx) return;
+    if (Array.isArray(blockRefs)) setStackDamageBlockers(actingIdx, entryId, blockRefs, { silent: true });
     if (entry.damageType === UNTYPED_DAMAGE){
       if (!DAMAGE_TYPE_LIST.includes(chosenType)) return { ok: false, choose: true };
       entry.damageType = chosenType;
@@ -1911,6 +1969,10 @@ function createGameEngine(env){
         return { ok: true, replaced: true };
       }
     }
+    // ROADMAP 3.2: blokkeren (offeren) vóór prevent en schild (Interpreter-spec sectie 3, stap 1). Na een vervanging
+    // (hierboven) wordt er niets geofferd. De vermindering gaat van entry.amount af (de entry ligt al niet meer op de stack).
+    const block = applyBlockers(entry);
+    if (block.blocked > 0) entry.amount = Math.max(0, (parseInt(entry.amount, 10) || 0) - block.blocked);
     // Hiaat 8b: eerst een "prevent/reduce the next damage" (PreventDamage) van deze Wizard verbruiken.
     const prevention = consumePrevention(entry);
     // Hiaat 8d (Tremor): daarna de algemene vermindering.
@@ -1927,6 +1989,7 @@ function createGameEngine(env){
     const adjusted = (entry.baseAmount !== undefined && entry.baseAmount !== amount) ? ` (oorspronkelijk ${entry.baseAmount})` : "";
     const sourceTxt = entry.sourceLabel ? ` van "${entry.sourceLabel}"` : "";
     let text = `💥 ${target.name} neemt ${amount} ${DAMAGE_TYPE_LABELS[type] || type}-schade${adjusted}${sourceTxt}`;
+    if (block.blocked > 0) text += ` — offert ${block.names.join(", ")}: ${block.blocked} geblokkeerd`;
     if (prevention.prevented > 0) text += ` — "${prevention.label}" voorkomt ${prevention.prevented}`;
     if (reducedBy > 0) text += ` — ${reducedBy} minder door een algemene vermindering`;
     if (shield.absorbed > 0) text += ` — schild vangt ${shield.absorbed} op (nu ${shield.after})`;
@@ -3002,7 +3065,8 @@ function createGameEngine(env){
   // Actievormen (zelfde namen als de bot, shared/bot-player.js):
   //   { kind: "ready" }                                    voor beurt 1
   //   { kind: "resolve" }                                  bovenste kaart/ability: doorgeven (tegenstander) of resolven (eigenaar)
-  //   { kind: "takeDamage", entryId, damageType }          damageType enkel bij schade zonder type (anders null)
+  //   { kind: "takeDamage", entryId, damageType, blockers? }  damageType enkel bij schade zonder type (anders null);
+  //                                                        blockers (3.2) = te offeren kaarten [{ zone, instanceId }]
   //   { kind: "takeInflict", entryId }
   //   { kind: "consult", entryId, pickable, pickMin, pickMax, action }   de keuze zelf (decision) vult de speler in
   //   { kind: "cast", zone, instanceId, destPlayerIdx, destZone, targetInfo }
@@ -3144,7 +3208,7 @@ function createGameEngine(env){
         return { ok: true };
       }
       case "resolve": resolveStackTop(actingIdx, playerIdx); return { ok: true };
-      case "takeDamage": return done(takeStackDamage(actingIdx, action.entryId, action.damageType || null));
+      case "takeDamage": return done(takeStackDamage(actingIdx, action.entryId, action.damageType || null, Array.isArray(action.blockers) ? action.blockers : undefined));
       case "takeInflict": return done(takeStackInflict(actingIdx, action.entryId));
       case "consult": return done(resolveConsult(actingIdx, action.entryId, action.decision || { picks: (action.pickable || []).slice(0, action.pickMin || 0) }));
       case "cast": return done(castFromZone(actingIdx, playerIdx, action.zone || "hand", action.instanceId, action.destPlayerIdx, action.destZone, action.targetInfo || null));
@@ -3221,6 +3285,9 @@ function createGameEngine(env){
     takeStackInflict,
     setStackDamageAmount,
     takeStackDamage,
+    stackDamageBlockCandidates,
+    setStackDamageBlockers,
+    toggleStackDamageBlocker,
     fireCardPlayedEffects,
     firePlayerEvent,
     fireActionsTaken,
