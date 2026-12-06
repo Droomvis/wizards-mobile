@@ -54,17 +54,46 @@ function costReductionMatches(card, filter){
   }
   return matchesConsultFilter(card, f);
 }
-function effectiveCastCost(card, casterIdx, lingering){
+// Statics van type costDelta (fase 1.2, Statics Fase C + B7): { type:"costDelta", key:"spite"|"action", value:-1, scope,
+// filter?: { type ("Spell" = elke speelbare kaart), subtype, theme }, whenExpr? }. Blijvend zolang de bron in play ligt
+// (niet verbruikt, in tegenstelling tot de eenmalige ReduceCost). Een whenExpr (B7) maakt de static voorwaardelijk
+// (Moth's Wisdom: "while you are Vulnerable, your Fire cards cost 1 less"). Nooit onder 0.
+function costDeltaMatches(card, f){
+  if (!f) return true;
+  if (f.theme && (!card || String(card.theme || "") !== String(f.theme))) return false;
+  if (f.type || f.subtype) return costReductionMatches(card, { type: f.type || "", subtype: f.subtype || "" });
+  return true;
+}
+function staticCostDelta(card, casterIdx, players, findCardFn){
+  const out = { action: 0, spite: 0, sources: [] };
+  if (!players || typeof findCardFn !== "function") return out;
+  collectStaticSources(players, findCardFn).forEach(src => {
+    (Array.isArray(src.card.statics) ? src.card.statics : []).forEach(s => {
+      if (!s || s.type !== "costDelta" || (s.key !== "spite" && s.key !== "action")) return;
+      if (!staticModeMatches(s, src.ci) || !costDeltaMatches(card, s.filter)) return;
+      if (!staticApplies(s, src.ownerIdx, casterIdx, staticCtx(src, players, findCardFn))) return;
+      const v = Number(s.value);
+      if (!Number.isFinite(v) || v === 0) return;
+      out[s.key] += v;
+      out.sources.push({ cardName: src.card.name || "", key: s.key, value: v });
+    });
+  });
+  return out;
+}
+function effectiveCastCost(card, casterIdx, lingering, players, findCardFn){
   let action = Math.max(0, parseInt(card && card.actionCost, 10) || 0);
   let spite = Math.max(0, parseInt(card && card.spiteCost, 10) || 0);
   const used = [];
+  const sd = staticCostDelta(card, casterIdx, players, findCardFn);
+  action = Math.max(0, action + sd.action);
+  spite = Math.max(0, spite + sd.spite);
   (Array.isArray(lingering) ? lingering : []).forEach(l => {
     if (!l || l.kind !== "costReduction" || l.ownerIdx !== casterIdx || !costReductionMatches(card, l.filter)) return;
     const n = Math.max(0, parseInt(l.amount, 10) || 0);
     if (l.reduceCost === "action") action = Math.max(0, action - n); else spite = Math.max(0, spite - n);
     used.push(l);
   });
-  return { action, spite, used };
+  return { action, spite, used, statics: sd.sources };
 }
 
 function checkCastLegality(state, casterIdx, card){
@@ -94,7 +123,7 @@ function checkCastLegality(state, casterIdx, card){
 
   if (castPaysCost(card)){
     // Hiaat 8c: met de kostverlagingen van deze speler (state.lingering).
-    const cost = effectiveCastCost(card, casterIdx, state.lingering);
+    const cost = effectiveCastCost(card, casterIdx, state.lingering, players, state.findCardFn);
     const afford = checkAffordable(players[casterIdx], cost.action, cost.spite);
     if (!afford.ok) return afford;
   }
@@ -220,7 +249,8 @@ function resolveCardTargetRef(effect, ctx){
 // Mag een EFFECT (ReturnToHand/Banish) deze kaart uit play halen? Zuiver: leest geen globale state.
 //   action: "ReturnToHand" | "Banish". card: de kaartdata (findCard) van het doelwit.
 // Regels (besluiten C6 + mini-spec 9b-3, vraag 5):
-//   - Destiny: overslaan, tot er een expliciete Destiny-regel bestaat.
+//   - Destiny (fase 1.3, auteur 2026-12-06): mag, maar gaat ALTIJD naar banished (ook bij Destroy/Sacrifice/ReturnToHand/
+//     PutOnDeck); performCardMove dwingt dat ook af voor sterven en handmatig slepen.
 //   - Wizard: overslaan (een Wizard is geen kaart-instantie in een zone).
 //   - Burden in play gedraagt zich als een Manifestation en mag dus wel.
 //   - Manifestation/Hex/Incantation/overige: toegestaan.
@@ -232,7 +262,7 @@ function canMoveCardByEffect(action, card){
   if (!MOVE_ACTION_DEST[action]) return { ok: false, reason: `de actie "${action}" verplaatst geen kaart`, destZone: null };
   const verb = MOVE_ACTION_VERB[action];
   if (!card) return { ok: false, reason: "de kaartgegevens van het doelwit zijn niet meer beschikbaar", destZone: null };
-  if (card.type === "Destiny") return { ok: false, reason: `Destiny kan nog niet ${verb} worden`, destZone: null };
+  if (card.type === "Destiny") return { ok: true, reason: "", destZone: "banished" };
   if (card.type === "Wizard") return { ok: false, reason: `een Wizard kan niet via een effect ${verb} worden`, destZone: null };
   return { ok: true, reason: "", destZone: MOVE_ACTION_DEST[action] };
 }
@@ -286,9 +316,64 @@ function permanentStatusLabel(card, zone, counters){
 //
 // player: het player-object uit arena.players[idx]. Muteert dat object in-place
 // (kaarten gaan naar player.banished, met tapped/counters gereset zoals bij een
-// gewone zone-wissel). Zijn er minder kaarten in de bron dan schade, dan wordt
-// gebanisht wat er is. Geeft { sourceZone, wanted, banished[], shortfall } terug.
+// gewone zone-wissel).
+//
+// OVERFLOW (auteur, 2026-12-06): is de bron leeg, dan loopt de rest van de schade door naar een andere bron, als een lus:
+//   Body  -> top van het deck; is het deck leeg, dan wordt eerst de discard in het deck geschud; daarna -> Mind (hand).
+//   Mind  -> willekeurig uit de hand; hand leeg -> Body (deck, met schudden).
+//   Soul  -> willekeurig uit de discard; discard leeg -> Mind (hand).
+// Zo raakt elke schade uiteindelijk deck, discard en hand. Blijft er schade over terwijl alle drie leeg zijn, dan is de
+// Wizard verslagen: shortfall > 0 betekent VERLOREN (winconditie: "er moeten kaarten gebanisht worden door schade, maar
+// er zijn er niet genoeg"). Een geschudde discard wordt maar een keer per aanroep gemeld (reshuffled = aantal kaarten).
+// Geeft { sourceZone, wanted, banished[], fromZones[], counts: {deck, hand, discard}, reshuffled, overflow, shortfall }:
+// banished[i] kwam uit fromZones[i]; overflow = er werd uit een andere bron dan de eerste gebanisht.
 const WIZARD_DAMAGE_SOURCE_ZONE = { body: "deck", mind: "hand", soul: "discard" };
+const WIZARD_DAMAGE_OVERFLOW = { body: "mind", mind: "body", soul: "mind" };
+
+// opts.keepOnShuffle (fase 1.2, Careful): zoveel kaarten blijven bij het schudden in de discard liggen (aanname: de laatst
+// gediscarde). Daardoor kan de lus vastlopen (enkel bewaarde kaarten over): na een ronde zonder banish stopt ze.
+function banishForWizardDamage(player, damageType, amount, opts){
+  const keep = Math.max(0, parseInt(opts && opts.keepOnShuffle, 10) || 0);
+  const wanted = Math.max(0, parseInt(amount, 10) || 0);
+  const sourceZone = WIZARD_DAMAGE_SOURCE_ZONE[damageType] || null;
+  const banished = [], fromZones = [];
+  const counts = { deck: 0, hand: 0, discard: 0 };
+  let reshuffled = 0;
+  if (!sourceZone) return { sourceZone: null, wanted, banished, fromZones, counts, reshuffled, overflow: false, shortfall: wanted };
+  const take = (zone, idx) => {
+    const ci = player[zone].splice(idx, 1)[0];
+    ci.tapped = false;
+    ci.counters = freshCounters();
+    player.banished.push(ci);
+    banished.push(ci);
+    fromZones.push(zone);
+    counts[zone]++;
+  };
+  let type = damageType;
+  let idle = 0;
+  while (banished.length < wanted){
+    if (!player.deck.length && !player.hand.length && !player.discard.length) break; // niets meer: verslagen
+    if (idle > 3) break; // enkel kaarten over die niet geschud mogen worden (Careful): ook verslagen
+    if (type === "body"){
+      if (!player.deck.length && player.discard.length > keep){
+        const kept = keep ? player.discard.slice(player.discard.length - keep) : [];
+        const moved = keep ? player.discard.slice(0, player.discard.length - keep) : player.discard;
+        reshuffled += moved.length;
+        player.deck = player.deck.concat(moved);
+        player.discard = kept;
+        shuffleArray(player.deck);
+      }
+      if (player.deck.length){ take("deck", 0); idle = 0; continue; }
+    } else {
+      const zone = WIZARD_DAMAGE_SOURCE_ZONE[type];
+      if (player[zone].length){ take(zone, Math.floor(Math.random() * player[zone].length)); idle = 0; continue; }
+    }
+    type = WIZARD_DAMAGE_OVERFLOW[type];
+    idle++;
+  }
+  return { sourceZone, wanted, banished, fromZones, counts, reshuffled,
+    overflow: fromZones.some(z => z !== sourceZone), shortfall: wanted - banished.length };
+}
 
 // ---- absorbWithShield (Schild-specificatie, 2026-12-05) ----------------------
 // Stap 2 van het blokkeer/schild/banish-model (Interpreter-specificatie sectie 3,
@@ -307,22 +392,6 @@ function absorbWithShield(player, damageType, amount){
   return { shieldKey: key, before, absorbed, after: before - absorbed, rest: wanted - absorbed };
 }
 
-function banishForWizardDamage(player, damageType, amount){
-  const wanted = Math.max(0, parseInt(amount, 10) || 0);
-  const sourceZone = WIZARD_DAMAGE_SOURCE_ZONE[damageType] || null;
-  const banished = [];
-  if (!sourceZone) return { sourceZone: null, wanted, banished, shortfall: wanted };
-  const pile = player[sourceZone];
-  while (banished.length < wanted && pile.length > 0){
-    const idx = damageType === "body" ? 0 : Math.floor(Math.random() * pile.length);
-    const ci = pile.splice(idx, 1)[0];
-    ci.tapped = false;
-    ci.counters = freshCounters();
-    player.banished.push(ci);
-    banished.push(ci);
-  }
-  return { sourceZone, wanted, banished, shortfall: wanted - banished.length };
-}
 
 // ---- Inflict (Inflict-specificatie (Burden-infliction).txt, 2026-11-07) ------
 // Pure hulpfuncties voor de actie "Inflict" en de rest-triggers. Net als de rest
@@ -612,9 +681,23 @@ function handRevealInfo(players, ownerIdx, findCardFn){
 // ExhaustSelf: kaart ligt in play en is ready. SelfVulnerable: kaart is een
 // Manifestation/Destiny in play die nog NIET Vulnerable/Confused/Forlorn is
 // (Effecten-specificatie vraag 2). Discard: nog niet ondersteund.
-function canPayCosts(costs, player, ci, card, zone){
+// Discard als kost (fase 1.2): hoeveel kaarten in de hand passen bij het filter van de kost ({ type, subtype }).
+function discardCostPool(player, filter, findCardFn){
+  const f = filter || {};
+  const fc = typeof findCardFn === "function" ? findCardFn : (typeof findCard === "function" ? findCard : null);
+  return ((player && player.hand) || []).filter(h => {
+    if (!f.type && !f.subtype) return true;
+    const c = fc ? fc(h.cardId) : null;
+    if (!c) return false;
+    if (f.type && c.type !== f.type) return false;
+    if (f.subtype && !(c.subtypes || []).includes(f.subtype)) return false;
+    return true;
+  });
+}
+function canPayCosts(costs, player, ci, card, zone, findCardFn){
   const list = Array.isArray(costs) ? costs : [];
   let needSpite = 0, needAction = 0;
+  const discardNeed = [];
   let exhaust = false, vulnerable = false;
   for (const c of list){
     const value = Math.max(0, parseInt(c && c.value, 10) || 0);
@@ -625,9 +708,15 @@ function canPayCosts(costs, player, ci, card, zone){
       case "SelfVulnerable": vulnerable = true; break;
       // Big bang (Hiaat 7): de bronkaart offeren (Diary, Lotus Leaves). Enkel een kaart in play.
       case "SacrificeSelf": if (!ci || !card || !isInPlayZone(zone)) return { ok: false, reason: "Enkel een kaart in play kan zichzelf offeren." }; break;
-      case "Discard": return { ok: false, reason: "De cost \"Discard\" wordt nog niet ondersteund." };
+      case "Discard": discardNeed.push({ value: value, filter: c.filter || null }); break;
       default: return { ok: false, reason: `Onbekende cost "${c && c.type}".` };
     }
+  }
+  if (discardNeed.length){
+    const total = discardNeed.reduce((a, d) => a + d.value, 0);
+    const f = discardNeed[0].filter;
+    const have = discardCostPool(player, f, findCardFn).filter(h => !ci || h.instanceId !== ci.instanceId).length;
+    if (have < total) return { ok: false, reason: `Je moet ${total} ${f && f.type ? f.type : "kaart"}${total > 1 ? "(en)" : ""} uit je hand kunnen discarden.` };
   }
   const inPlay = isInPlayZone(zone);
   if (exhaust || vulnerable){
@@ -655,10 +744,13 @@ function canPayCosts(costs, player, ci, card, zone){
 // readiet de tick van een Action-cost de bron-kaart zelf meteen weer.
 // Geeft { ok:true, tickedCount, readiedCount, parts[] } terug; parts zijn leesbare
 // stukjes voor de logregel (bv. "2⚡", "1🔥", "Vulnerable", "⤵ Exhaust").
-function payCosts(costs, player, ci, card, zone, canReady){
-  const check = canPayCosts(costs, player, ci, card, zone);
+// Discard-kost: payCosts zelf discardt NIET (dat moet via de engine, zodat OnDiscard en de Burden-stack lopen); het geeft
+// discard: [{ value, filter }] terug en de engine kiest de kaart(en) en discardt ze (game-engine.js payDiscardCosts).
+function payCosts(costs, player, ci, card, zone, canReady, findCardFn){
+  const check = canPayCosts(costs, player, ci, card, zone, findCardFn);
   if (!check.ok) return check;
   const list = Array.isArray(costs) ? costs : [];
+  const discard = list.filter(c => c && c.type === "Discard").map(c => ({ value: Math.max(0, parseInt(c.value, 10) || 0), filter: c.filter || null }));
   let spite = 0, action = 0, exhaust = false, vulnerable = false, sacrifice = false;
   list.forEach(c => {
     const value = Math.max(0, parseInt(c.value, 10) || 0);
@@ -692,7 +784,8 @@ function payCosts(costs, player, ci, card, zone, canReady){
   }
   // actions (Hiaat 3): aantal betaalde Actions, voor OnActionTaken.
   if (sacrifice) parts.push("🗡 Sacrifice");
-  return { ok: true, tickedCount, readiedCount, parts, readied, ticked, exhausted, actions: action, sacrifice: sacrifice };
+  discard.forEach(d => parts.push(`🗑️ Discard ${d.value}${d.filter && d.filter.type ? " " + d.filter.type : ""}`));
+  return { ok: true, tickedCount, readiedCount, parts, readied, ticked, exhausted, actions: action, sacrifice: sacrifice, discard: discard };
 }
 
 // resolveAbilityTargetIdx (Stap 7): speler-index waarop een activated ability (isAbility-entry)
@@ -1289,9 +1382,11 @@ function targetFilterCheck(filter, targetRef, ctx){
 
 // checkCastTargetFilters(card, targetRef, ctx): alle effecten van de kaart met target "chosen" en een targetFilter
 // moeten het gekozen doelwit toelaten (besluit V3: ALLE filters). Geen zulke effecten = altijd ok.
+// Enkel effecten waarvan het doelwit bij het CASTEN gekozen wordt (triggers). Een activated ability kiest haar doelwit pas
+// bij het activeren (2026-12-06, gevonden door de simulator: Barn Owl, Fox, Saltie ... konden anders nooit gecast worden).
 function checkCastTargetFilters(card, targetRef, ctx){
   if (!card || typeof EXPR_SUPPORT === "undefined" || !EXPR_SUPPORT.targetFilter) return { ok: true, reason: "" };
-  const effs = (Array.isArray(card.effects) ? card.effects : []).filter(e => e && e.target === "chosen" && e.targetFilter !== undefined);
+  const effs = (Array.isArray(card.effects) ? card.effects : []).filter(e => e && e.kind !== "activated" && e.target === "chosen" && e.targetFilter !== undefined);
   for (const e of effs){
     const r = targetFilterCheck(e.targetFilter, targetRef, ctx);
     if (!r.ok) return r;

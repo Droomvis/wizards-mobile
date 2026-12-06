@@ -84,6 +84,59 @@
   .seat-panel .deck-import{ font-size:12px; color: var(--ink-muted); }
   .seat-panel .seat-heading{ font-family: var(--font-display); color: var(--gold-soft); font-size:14px; margin-bottom:2px; }
 
+
+  /* Statistiekenpaneel (ROADMAP 2.3, 2026-12-06) */
+  #arena-stats-overlay{
+    position:fixed; inset:0; z-index:8500; display:none; align-items:center; justify-content:center;
+    background: rgba(10,8,14,0.78); backdrop-filter: blur(2px); padding:24px;
+  }
+  #arena-stats-overlay.open{ display:flex; }
+  .stats-box{
+    position:relative; width:900px; max-width:100%; max-height:90vh; overflow:auto;
+    background: var(--panel); border:1px solid var(--border); border-radius:10px; padding:18px 20px 20px;
+    box-shadow: 0 14px 30px rgba(0,0,0,0.5); font-size:13px; color: var(--ink-light);
+  }
+  .stats-box h3{ font-family: var(--font-display); color: var(--gold-soft); font-size:15px; margin:0 26px 10px 0; font-weight:normal; }
+  .stats-box h4{ font-family: var(--font-display); color: var(--gold-soft); font-size:13px; margin:16px 0 6px; font-weight:normal; }
+  .stats-close{ position:absolute; top:10px; right:14px; background:none; border:none; color: var(--ink-dim); font-size:22px; cursor:pointer; }
+  .stats-close:hover{ color: var(--gold-soft); }
+  .stats-tabs{ display:flex; gap:6px; margin-bottom:12px; }
+  .stats-tabs .btn.active{ border-color: var(--gold); color: var(--gold-soft); }
+  .stats-status{ color: var(--ink-muted); margin-bottom:10px; }
+  .stats-table{ border-collapse:collapse; width:100%; }
+  .stats-table th, .stats-table td{ padding:4px 8px; border-bottom:1px solid var(--border-soft); text-align:right; white-space:nowrap; }
+  .stats-table th:first-child, .stats-table td:first-child{ text-align:left; }
+  .stats-table th{ color: var(--ink-dim); font-weight:normal; font-size:11px; text-transform:uppercase; letter-spacing:0.4px; }
+  .stats-table td.win{ color: var(--gold-soft); }
+  .stats-scroll{ max-height:260px; overflow:auto; border:1px solid var(--border-soft); border-radius:6px; }
+  .stats-chart-row{ display:flex; gap:8px; align-items:center; margin:6px 0; }
+  .stats-chart-row select{ background: var(--bg); border:1px solid var(--border); color: var(--ink-light); padding:5px 8px; border-radius:5px; }
+  .stats-legend{ display:flex; gap:14px; font-size:12px; color: var(--ink-muted); }
+  .stats-legend i{ display:inline-block; width:14px; height:3px; vertical-align:middle; margin-right:5px; }
+  .stats-actions{ display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+  .stats-empty{ color: var(--ink-dim); padding:10px 0; }
+  .stats-svg text{ fill: var(--ink-dim); font-size:10px; }
+  /* Simulatiepaneel (ROADMAP 2.6, 2026-12-06) */
+  .sim-panel{ flex-direction:column; gap:8px; }
+  .sim-panel .tt-row{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .sim-panel .tt-label{ font-size:12px; color: var(--ink-muted); text-transform:none; letter-spacing:0; }
+  .sim-panel input{ width:80px; background: var(--bg); border:1px solid var(--border); color: var(--ink-light); padding:6px; border-radius:5px; font-size:13px; }
+  .sim-panel select{ width:auto; padding:6px 8px; font-size:13px; }
+  #arena-sim-overlay{ position:fixed; inset:0; z-index:8600; display:none; align-items:center; justify-content:center; background: rgba(10,8,14,0.78); backdrop-filter: blur(2px); padding:24px; }
+  #arena-sim-overlay.open{ display:flex; }
+  .sim-report{ white-space:pre-wrap; font-family: var(--font-mono); font-size:12px; line-height:1.45; background: var(--bg); border:1px solid var(--border-soft); border-radius:6px; padding:12px; max-height:60vh; overflow:auto; margin:0; }
+
+  /* Testdeck & startwaarden (ROADMAP 2.1, 2026-12-06) */
+  .test-tools{ margin-top:6px; border:1px dashed var(--border); border-radius:6px; padding:6px 10px; }
+  .test-tools summary{ cursor:pointer; font-size:12px; color: var(--gold-soft); }
+  .test-tools .tt-row{ display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+  .test-tools .tt-row select{ flex:1; min-width:160px; width:auto; padding:6px 8px; font-size:13px; }
+  .test-tools input[type=number]{ width:58px; background: var(--bg); border:1px solid var(--border); color: var(--ink-light); padding:6px; border-radius:5px; font-size:13px; }
+  .test-tools .tt-label{ font-size:11px; color: var(--ink-dim); text-transform:none; letter-spacing:0; }
+  .test-tools .btn{ padding:5px 10px; font-size:12px; }
+  .bot-row{ margin-top:6px; }
+  #btn-bot-toggle.paused{ border-color: var(--danger); }
+
   .opp-panel{
     margin-bottom:14px; padding:16px; border-radius:8px;
     background: var(--panel-2); border:1px solid var(--border-soft);
@@ -327,6 +380,12 @@
     background:transparent; border:1px solid var(--border-soft); border-radius:4px; cursor:pointer;
   }
   .player-settings-gear:hover, .player-settings-gear.menu-open{ color: var(--gold-soft); border-color: var(--gold); }
+  /* ROADMAP 1.4: regelprofielen + Geavanceerd */
+  .rule-profile-row{ display:flex; gap:6px; margin:4px 0 2px; }
+  .rule-profile-row .rule-profile-btn{ flex:1 1 0; font-size:12px; padding:6px 8px; }
+  .settings-advanced{ margin-top:6px; border-top:1px solid var(--border-soft, rgba(255,255,255,.12)); padding-top:6px; }
+  .settings-advanced > summary{ cursor:pointer; font-size:12px; color: var(--ink-dim, #b9b0a0); padding:2px 0 6px; }
+  .settings-advanced[open] > summary{ color: var(--gold-soft, #e8c97a); }
   .player-settings-popover{
     position:absolute; top:100%; left:0; margin-top:5px; z-index:50; width:250px;
     background: var(--panel); border:1px solid var(--border); border-radius:8px;
@@ -816,6 +875,22 @@
           <label for="my-deck-import" class="deck-import-label">of laad een deck-bestand (.json)</label>
           <input type="file" id="my-deck-import" class="deck-import" accept="application/json,.json">
           <div id="my-deck-warning" class="deck-import-label" style="display:none; color:#e79aaa;"></div>
+          <details class="test-tools" id="my-test-tools">
+            <summary>🧪 Testdeck &amp; startwaarden</summary>
+            <div class="tt-row">
+              <select id="my-gen-card" title="Testkaarten (TEST …) bestaan enkel in de code; je kan ook een echte kaart kiezen"></select>
+              <span class="tt-label">×</span>
+              <input type="number" id="my-gen-count" min="1" max="99" value="30">
+              <button type="button" class="btn" id="my-gen-set" title="Vervang het gekozen deck door N keer deze kaart">Als deck</button>
+              <button type="button" class="btn btn-subtle" id="my-gen-add" title="Voeg N keer deze kaart toe aan het gekozen deck">+ Toevoegen</button>
+            </div>
+            <div class="tt-row" title="Leeg = zelf instellen op het bord (zoals voorheen). Ingevuld = start volgens de regels: Actions en Body-schild = Body, Mind-schild = Mind, Soul-schild en Spite = Soul.">
+              <span class="tt-label">Wizard-stats bij de start:</span>
+              <span class="tt-label">Body</span><input type="number" id="my-stat-body" min="0" max="20" placeholder="–">
+              <span class="tt-label">Mind</span><input type="number" id="my-stat-mind" min="0" max="20" placeholder="–">
+              <span class="tt-label">Soul</span><input type="number" id="my-stat-soul" min="0" max="20" placeholder="–">
+            </div>
+          </details>
         </div>
       </div>
 
@@ -834,6 +909,31 @@
           <select id="p2-deck-select"><option value="">— geen deck geselecteerd —</option></select>
           <label for="p2-deck-import" class="deck-import-label">of laad een deck-bestand (.json)</label>
           <input type="file" id="p2-deck-import" class="deck-import" accept="application/json,.json">
+          <details class="test-tools" id="p2-test-tools">
+            <summary>🧪 Testdeck &amp; startwaarden</summary>
+            <div class="tt-row">
+              <select id="p2-gen-card" title="Testkaarten (TEST …) bestaan enkel in de code; je kan ook een echte kaart kiezen"></select>
+              <span class="tt-label">×</span>
+              <input type="number" id="p2-gen-count" min="1" max="99" value="30">
+              <button type="button" class="btn" id="p2-gen-set" title="Vervang het gekozen deck door N keer deze kaart">Als deck</button>
+              <button type="button" class="btn btn-subtle" id="p2-gen-add" title="Voeg N keer deze kaart toe aan het gekozen deck">+ Toevoegen</button>
+            </div>
+            <div class="tt-row" title="Leeg = zelf instellen op het bord (zoals voorheen). Ingevuld = start volgens de regels: Actions en Body-schild = Body, Mind-schild = Mind, Soul-schild en Spite = Soul.">
+              <span class="tt-label">Wizard-stats bij de start:</span>
+              <span class="tt-label">Body</span><input type="number" id="p2-stat-body" min="0" max="20" placeholder="–">
+              <span class="tt-label">Mind</span><input type="number" id="p2-stat-mind" min="0" max="20" placeholder="–">
+              <span class="tt-label">Soul</span><input type="number" id="p2-stat-soul" min="0" max="20" placeholder="–">
+            </div>
+          </details>
+          <div class="bot-row">
+            <label for="p2-controller">Speler 2 wordt bestuurd door</label>
+            <select id="p2-controller">
+              <option value="manual">🧑 Mezelf (handmatig, zoals voorheen)</option>
+              <option value="goldfish">🐟 Goldfish — doet niets, neemt enkel schade en rust</option>
+              <option value="attacker">⚔️ Aanvaller — valt aan met Minions en speelt kaarten</option>
+              <option value="ai">🧠 AI — rekent elke zet vooruit en kiest de beste</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -853,6 +953,25 @@
       </div>
       <div id="starter-random-note" style="display:none; opacity:0.75; font-size:0.9em;">De beginspeler wordt willekeurig bepaald bij het starten.</div>
 
+      <div id="sim-panel" class="seat-panel sim-panel" style="display:none;">
+        <div class="seat-heading">🧪 Simuleren — veel partijen zonder scherm, met deze decks en stats</div>
+        <div class="tt-row">
+          <span class="tt-label">Speler 1 speelt als</span>
+          <select id="sim-mode-p1">
+            <option value="attacker">⚔️ Aanvaller</option>
+            <option value="ai">🧠 AI</option>
+            <option value="goldfish">🐟 Goldfish</option>
+          </select>
+          <span class="tt-label">Speler 2 volgt "bestuurd door" (Mezelf = Aanvaller)</span>
+        </div>
+        <div class="tt-row">
+          <span class="tt-label">Partijen</span><input type="number" id="sim-n" min="1" max="5000" value="200">
+          <span class="tt-label">Seed</span><input type="text" id="sim-seed" placeholder="willekeurig" title="Zelfde seed = dezelfde partijen (om een wijziging te vergelijken)">
+          <button type="button" class="btn primary" id="btn-simulate">▶ Simuleer</button>
+          <span id="sim-progress" class="tt-label"></span>
+        </div>
+      </div>
+
       <button class="btn primary" id="btn-start-arena">Start test-arena</button>
       <div id="arena-start-hint"></div>
     </div>
@@ -864,9 +983,12 @@
       <div id="arena-selected-info">Sleep een kaart uit je hand naar een In Play-zone, een specifieke kaart, of een kaart die al op de stack ligt om ze te casten — ze komt op de stack met een target, tot iedereen Resolve klikt. Sleep binnen je hand om te herschikken (eerste kaarten t.e.m. Mind-stat blijven bij END TURN). Klik (zonder te slepen) om te tappen/readyen.</div>
       <div class="spacer"></div>
       <span id="mp-status-board" class="mp-status">Niet verbonden.</span>
+      <button type="button" class="btn btn-subtle" id="mp-btn-reconnect-board" style="display:none;" title="Opnieuw verbinden met dezelfde server en room (bv. na het herladen van de pagina)">Verbind opnieuw</button>
       <button type="button" class="btn btn-subtle" id="mp-btn-disconnect-board" style="display:none;">Verbreek</button>
       <button type="button" class="btn btn-subtle" id="mp-btn-takehost-board" style="display:none;" title="De host is weg: neem zijn rol over (jouw stand wordt dan de leidende)">Word host</button>
       <button type="button" class="btn btn-subtle" id="mp-btn-reset-board" style="display:none;" title="Wis de opgeslagen stand van deze room en zet eigen oude sessies (zelfde naam) buiten">Room legen</button>
+      <button class="btn" id="btn-stats" title="Statistieken van deze partij en de uitslagenhistoriek">📊 Statistieken</button>
+      <button class="btn" id="btn-bot-toggle" style="display:none;" title="Pauzeer of hervat de bot (speler 2)">🤖 Bot</button>
       <button class="btn" id="btn-arena-flip" title="Wissel welke speler bovenaan/onderaan staat, voor jouw eigen point of view">🔄 Scherm flippen</button>
       <button class="btn" id="btn-zen">⛶ Volledig scherm</button>
       <button class="btn" id="btn-end-arena">Nieuwe wedstrijd / instellingen</button>
@@ -880,7 +1002,12 @@
 <script src="shared/card-data.js"></script>
 <script src="shared/game-rules.js"></script>
 <script src="shared/game-mechanics.js"></script>
+<script src="shared/game-stats.js"></script>
 <script src="shared/game-engine.js"></script>
+<script src="shared/test-cards.js"></script>
+<script src="shared/bot-player.js"></script>
+<script src="shared/ai-player.js"></script>
+<script src="shared/game-sim.js"></script>
 <script src="shared/card-render.js"></script>
 <script src="shared/hat-avatar.js"></script>
 <script src="shared/drive-auth.js"></script>
@@ -959,8 +1086,9 @@
     return decks.find(d => d.id === id) || null;
   }
 
+  // Testkaarten (shared/test-cards.js, ROADMAP 2.1) staan niet in de collectie maar zijn overal gekend.
   function findCard(id){
-    return collection.find(c => c.id === id) || null;
+    return collection.find(c => c.id === id) || findTestCard(id) || null;
   }
 
   // shuffleArray() komt sinds Fase 1b (Road to sustainability) uit shared/
@@ -1076,7 +1204,29 @@
     const { hand, deck } = splitOutDestinies(shuffled);
     p.hand = hand;
     p.deck = deck;
+    applyStartStats(p, seat && seat.startStats);
     return p;
+  }
+
+  // Startwaarden (ROADMAP 2.1, 2026-12-06): ingevulde Wizard-stats in de setup zetten de tellers volgens de spelregels
+  // ("Wizards start with Actions and Body shield equal to their Body stat, Mind shield = Mind, Soul shield and Spite = Soul").
+  // Leeg = alles op 0, zelf instellen op het bord (het oude gedrag).
+  function applyStartStats(p, st){
+    if (!st) return;
+    const c = p.counters;
+    c.bodyStat = st.body; c.mindStat = st.mind; c.soulStat = st.soul;
+    c.actions = st.body; c.bodyShield = st.body; c.mindShield = st.mind; c.soulShield = st.soul; c.spite = st.soul;
+  }
+
+  // Leest de drie stat-velden van een setup-paneel ("my" of "p2"); null als ze niet alle drie ingevuld zijn.
+  function readStartStats(prefix){
+    const vals = ["body", "mind", "soul"].map(k => {
+      const el = document.getElementById(`${prefix}-stat-${k}`);
+      const v = el ? parseInt(el.value, 10) : NaN;
+      return isNaN(v) ? null : Math.max(0, Math.min(20, v));
+    });
+    if (vals.some(v => v === null)) return null;
+    return { body: vals[0], mind: vals[1], soul: vals[2] };
   }
 
   function importDeckFromFile(file, cb){
@@ -1177,7 +1327,7 @@
   function currentMySeatPick(){
     const nameInput = document.getElementById("my-name");
     const name = (nameInput && nameInput.value.trim()) || (driveUsernameCache || "Speler 1");
-    return { name, deckLabel: myPendingPick.deckLabel, qty: myPendingPick.qty || {}, collectionSig: collectionSignature() };
+    return { name, deckLabel: myPendingPick.deckLabel, qty: myPendingPick.qty || {}, collectionSig: collectionSignature(), startStats: readStartStats("my") };
   }
 
   // Schrijft de lokale keuze in mijn seat (indien toegewezen) en broadcast.
@@ -1212,7 +1362,7 @@
     const hasImported = !!(currentQty && Object.keys(currentQty).length > 0 && !decks.some(d => JSON.stringify(d.qty) === JSON.stringify(currentQty)));
     selectEl.innerHTML = '<option value="">— geen deck geselecteerd —</option>' +
       decks.map(d => `<option value="${d.id}">${escapeHtml(d.name) || "(naamloos deck)"} — ${deckCardCount(d)} kaarten</option>`).join("") +
-      (hasImported ? `<option value="__imported__">${escapeHtml(importedLabel || "Geïmporteerd deck")} — ${Object.values(currentQty).reduce((a, b) => a + (b || 0), 0)} kaarten (bestand)</option>` : "");
+      (hasImported ? `<option value="__imported__">${escapeHtml(importedLabel || "Geïmporteerd deck")} — ${Object.values(currentQty).reduce((a, b) => a + (b || 0), 0)} kaarten (${/^\d+× |^Testdeck/.test(importedLabel || "") ? "testdeck" : "bestand"})</option>` : "");
     // "prev" kan ook "__imported__" zijn (net gezet door een import-handler,
     // vóór deze her-render) — dat is geen deck-id, dus dat geval moet apart
     // hersteld worden zolang de bijhorende optie nog bestaat (hasImported),
@@ -1250,8 +1400,11 @@
     if (starterRow) starterRow.style.display = soloMode ? "flex" : "none";
     const starterRandomNote = document.getElementById("starter-random-note");
     if (starterRandomNote) starterRandomNote.style.display = soloMode ? "none" : "block";
+    const simPanel = document.getElementById("sim-panel");
+    if (simPanel) simPanel.style.display = soloMode ? "flex" : "none";
 
     populateDeckSelect(document.getElementById("my-deck-select"), myPendingPick.qty, myPendingPick.deckLabel);
+    populateGenCardSelects();
     renderMyDeckWarning();
     if (soloMode) populateDeckSelect(document.getElementById("p2-deck-select"), soloP2Pick.qty, soloP2Pick.deckLabel);
 
@@ -1364,13 +1517,20 @@
         { label: document.getElementById("p2-name").value || "Speler 2", qty: soloP2Pick.qty }
       ];
       if (!confirmUnknownCards(soloUnknownPairs)) return;
-      const p1 = buildPlayerFromSeat({ name: document.getElementById("my-name").value || "Speler 1", qty: myPendingPick.qty });
-      const p2 = buildPlayerFromSeat({ name: document.getElementById("p2-name").value || "Speler 2", qty: soloP2Pick.qty });
+      const p1 = buildPlayerFromSeat({ name: document.getElementById("my-name").value || "Speler 1", qty: myPendingPick.qty, startStats: readStartStats("my") });
+      const p2 = buildPlayerFromSeat({ name: document.getElementById("p2-name").value || "Speler 2", qty: soloP2Pick.qty, startStats: readStartStats("p2") });
+      // ROADMAP 2.2: speler 2 kan door een bot bestuurd worden (shared/bot-player.js); enkel in solo-modus.
+      const botMode = document.getElementById("p2-controller").value;
       arena = {
         schemaVersion: ARENA_SCHEMA_VERSION, phase: "board", revision: 1, guestEpoch: 0, players: [p1, p2], stack: [], log: [], chat: [], settings: freshArenaSettings(),
-        turn: null,
+        turn: null, turnCount: 0,
+        bot: BOT_MODES.includes(botMode) ? { idx: 1, mode: botMode, paused: false } : null,
+        // ROADMAP 2.3: statistieken + wat er gespeeld werd (voor de uitslagenhistoriek).
+        stats: freshStats(),
+        meta: { decks: [myPendingPick.deckLabel || "", soloP2Pick.deckLabel || ""], startStats: [readStartStats("my"), readStartStats("p2")], botMode: BOT_MODES.includes(botMode) ? botMode : "" },
         readyCheck: { starterIdx: starterChoice === "opponent" ? 1 : 0, ready: [false, false] }
       };
+      if (arena.bot) arena.log.push({ time: Date.now(), text: `🤖 ${p2.name} wordt bestuurd door de bot: ${BOT_MODE_LABELS[botMode]}`, type: "misc" });
       logUnknownCards(soloUnknownPairs);
       renderArenaTab();
       saveArena();
@@ -1413,7 +1573,9 @@
     const roomCodeForMatch = (arena && arena.roomCode) || null;
     arena = {
       schemaVersion: ARENA_SCHEMA_VERSION, phase: "board", revision: 1, guestEpoch: 0, players, stack: [], log: [], chat: [], settings: freshArenaSettings(), roomCode: roomCodeForMatch,
-      turn: null,
+      turn: null, turnCount: 0,
+      stats: freshStats(),
+      meta: { decks: seatsInOrder.map(x => x.deckLabel || ""), startStats: seatsInOrder.map(x => x.startStats || null), botMode: "" },
       readyCheck: { starterIdx: startIdx, ready: [false, false] }
     };
     logUnknownCards(unknownPairs);
@@ -1459,6 +1621,56 @@
     });
     e.target.value = "";
   });
+
+  // ---------- Testdeck-generator (ROADMAP 2.1, 2026-12-06) ----------
+  // "N × kaart X" als deck, of toegevoegd aan het gekozen deck. Testkaarten (shared/test-cards.js) eerst, dan de collectie.
+  function populateGenCardSelects(){
+    const tests = getTestCards();
+    const real = collection.filter(c => c.type !== "Wizard").slice().sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+    const html = `<optgroup label="Testkaarten (enkel in de code)">` +
+      tests.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} — ${escapeHtml(c.gameText || c.type)}</option>`).join("") +
+      `</optgroup><optgroup label="Collectie">` +
+      real.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name || "(naamloos)")} (${escapeHtml(c.type)})</option>`).join("") + `</optgroup>`;
+    ["my", "p2"].forEach(pre => {
+      const sel = document.getElementById(`${pre}-gen-card`);
+      if (!sel) return;
+      const prev = sel.value;
+      if (sel.dataset.sig !== collectionSignature()){ sel.innerHTML = html; sel.dataset.sig = collectionSignature(); }
+      if (prev && Array.from(sel.options).some(o => o.value === prev)) sel.value = prev;
+    });
+  }
+
+  function generatedDeck(prefix, addToQty){
+    const cardId = document.getElementById(`${prefix}-gen-card`).value;
+    const card = findCard(cardId);
+    const n = Math.max(1, Math.min(99, parseInt(document.getElementById(`${prefix}-gen-count`).value, 10) || 0));
+    if (!card) return null;
+    const qty = Object.assign({}, addToQty || {});
+    qty[cardId] = (qty[cardId] || 0) + n;
+    const total = Object.values(qty).reduce((a, b) => a + (b || 0), 0);
+    // Label met de inhoud ("20× TEST Bolt + 10× TEST Brute"), zodat de statistieken en de historiek tonen wat er gespeeld werd.
+    const ids = Object.keys(qty).filter(id => qty[id] > 0);
+    const label = ids.length <= 3
+      ? ids.map(id => { const c = findCard(id); return `${qty[id]}× ${c ? c.name : id}`; }).join(" + ")
+      : `Testdeck (${ids.length} soorten, ${total} kaarten)`;
+    return { qty, deckLabel: label };
+  }
+
+  function wireGenerator(prefix){
+    const apply = (add) => {
+      const base = add ? (prefix === "my" ? myPendingPick.qty : soloP2Pick.qty) : null;
+      const picked = generatedDeck(prefix, base);
+      if (!picked) return;
+      if (prefix === "my"){ myPendingPick = picked; pushMySeat(); }
+      else soloP2Pick = picked;
+      renderArenaSetup();
+    };
+    document.getElementById(`${prefix}-gen-set`).addEventListener("click", () => apply(false));
+    document.getElementById(`${prefix}-gen-add`).addEventListener("click", () => apply(true));
+  }
+  wireGenerator("my");
+  wireGenerator("p2");
+  ["body", "mind", "soul"].forEach(k => document.getElementById(`my-stat-${k}`).addEventListener("input", () => pushMySeat()));
 
   function resizeAvatarFile(file, cb){
     const reader = new FileReader();
@@ -1557,15 +1769,8 @@
   // geen regel) en zoekt de kaart-data op — dat blijft hier omdat het om
   // arena-specifieke globals gaat (arena, findCard) die niet in de gedeelde
   // module thuishoren.
-  function checkCastLegalityForArena(casterIdx, ci){
-    ensureArenaSettings();
-    const card = findCard(ci.cardId);
-    return checkCastLegality(
-      { settings: arena.settings, stack: arena.stack, turn: arena.turn, players: arena.players, lingering: arena.lingering },
-      casterIdx,
-      card
-    );
-  }
+  // ROADMAP 2.4: de castregels staan in de engine (checkCast).
+  function checkCastLegalityForArena(casterIdx, ci){ return engine.checkCast(casterIdx, ci); }
 
   const DRAG_THRESHOLD = 6;
 
@@ -1871,14 +2076,7 @@
 
   function drawCard(playerIdx){
     if (mpDispatchCommand("drawCard", [playerIdx])) return;
-    const p = arena.players[playerIdx];
-    if (p.deck.length === 0) return;
-    const ci = p.deck.shift();
-    p.hand.push(ci);
-    const card = findCard(ci.cardId);
-    logAction(`🎴 ${p.name} trekt een kaart` + (card ? ` (${card.name || "(naamloos)"})` : ""), "draw");
-    saveArena();
-    renderArenaBoard();
+    engine.drawCard(playerIdx);
   }
 
 
@@ -1914,46 +2112,25 @@
 
   // Cast vanuit een zone (de sleep-actie): haalt de kaart uit die zone en legt ze met castCardToStack op de stack.
   // Eén functie zodat een gast dit als één commando naar de host kan sturen.
+  // Cast vanuit een zone (de sleep-actie). ROADMAP 2.4: de uitvoering zit in de engine (castFromZone); hier enkel de UI:
+  // eerst de modus vragen bij een kaart met meerdere modi, als gast doorsturen naar de host, en een weigering tonen.
   function castFromZone(playerIdx, zone, instanceId, destPlayerIdxForZone, destZone, targetInfo){
-    // Big bang (Hiaat 7, modi): een kaart met effecten/statics met een `mode` vraagt eerst welke modus.
-    {
-      const mci = findInstance(playerIdx, zone, instanceId);
-      const mcard = mci ? findCard(mci.cardId) : null;
-      const modes = mcard ? Array.from(new Set([].concat(mcard.effects || [], mcard.statics || []).map(e => e && e.mode).filter(Boolean))) : [];
-      if (modes.length > 1 && !(targetInfo && targetInfo.mode)){
-        openArenaChoice(`🎛️ "${escapeHtml(mcard.name || "(naamloos)")}" — kies een modus`, modes.map(m => ({ key: m, label: escapeHtml(m) })),
-          (m) => castFromZone(playerIdx, zone, instanceId, destPlayerIdxForZone, destZone, Object.assign({}, targetInfo || {}, { mode: m })));
-        return;
-      }
+    const mci = findInstance(playerIdx, zone, instanceId);
+    const mcard = mci ? findCard(mci.cardId) : null;
+    const modes = engine.castModesOf(mcard);
+    if (modes.length > 1 && !(targetInfo && targetInfo.mode)){
+      openArenaChoice(`🎛️ "${escapeHtml(mcard.name || "(naamloos)")}" — kies een modus`, modes.map(m => ({ key: m, label: escapeHtml(m) })),
+        (m) => castFromZone(playerIdx, zone, instanceId, destPlayerIdxForZone, destZone, Object.assign({}, targetInfo || {}, { mode: m })));
+      return;
     }
     if (mpDispatchCommand("castFromZone", [playerIdx, zone, instanceId, destPlayerIdxForZone, destZone, targetInfo])) return;
-    // Expressietaal Stap 7a (besluit V1): het gekozen doelwit moet aan de doelwit-filters van de kaart voldoen.
-    // Hier (en niet enkel in de sleep-code) zodat ook een commando van de gast door de host getoetst wordt.
-    ensureArenaSettings();
-    if (arena.settings.enforceCastLegality){
-      const castCi = findInstance(playerIdx, zone, instanceId);
-      const castCard = castCi ? findCard(castCi.cardId) : null;
-      if (castCard){
-        const ref = castTargetRef(castCard, targetInfo, destPlayerIdxForZone, destZone);
-        const chk = checkCastTargetFilters(castCard, ref, { players: arena.players, controllerIdx: playerIdx, findCardFn: findCard, sourceCard: castCard });
-        if (!chk.ok){ showArenaNotice("Ongeldig doelwit", `"${castCard.name || "(naamloos)"}": ${chk.reason}`); return; }
-      }
-    }
-    const removedCi = removeInstance(playerIdx, zone, instanceId);
-    if (removedCi) castCardToStack(playerIdx, removedCi, destPlayerIdxForZone, destZone, targetInfo);
+    notifyRefusal(engine.castFromZone(clientOwnedPlayerIdx(), playerIdx, zone, instanceId, destPlayerIdxForZone, destZone, targetInfo));
   }
 
   // Doelwit van een cast (sleepbestemming) als targetRef: een specifieke kaart (niet op de stack), anders de In Play-zone
   // van een speler; bij een Manifestation is de zone haar bestemming en dus geen doelwit. Gedeeld door castCardToStack en
   // de doelwit-filtercontrole in castFromZone (Stap 7a).
-  function castTargetRef(card, targetInfo, destPlayerIdxForZone, destZone){
-    const isManifestation = card && card.type === "Manifestation";
-    // Big bang (stack-acties): gesleept op een entry op de stack -> die entry is het doelwit.
-    if (targetInfo && targetInfo.onStack && targetInfo.stackInstanceId) return { kind: "stack", instanceId: targetInfo.stackInstanceId };
-    return (targetInfo && targetInfo.instanceId && !targetInfo.onStack && targetInfo.playerIdx !== null)
-      ? { kind: "card", playerIdx: targetInfo.playerIdx, zone: targetInfo.zone, instanceId: targetInfo.instanceId }
-      : ((!isManifestation && destZone && destPlayerIdxForZone !== null) ? { kind: "zone", playerIdx: destPlayerIdxForZone, zone: destZone } : null);
-  }
+  function castTargetRef(card, targetInfo, destPlayerIdxForZone, destZone){ return engine.castTargetRef(card, targetInfo, destPlayerIdxForZone, destZone); }
 
   // Cast een kaart vanuit de hand naar de stack, met een target erbij.
   // - Manifestations: bij Resolve verhuist de kaart naar de zone waarop ze
@@ -1963,195 +2140,17 @@
   //   (een specifieke kaart via targetInfo, of anders gewoon de zone/speler
   //   waar de kaart op gesleept werd) is dan puur informatief — het
   //   "pijltje" op de stack — en heeft verder geen automatisch gevolg.
-  function castCardToStack(casterIdx, ci, destPlayerIdxForZone, destZone, targetInfo){
-    const card = findCard(ci.cardId);
-    const isManifestation = card && card.type === "Manifestation";
-
-    // Kost betalen bij casten: Actions/Spite (actionCost/spiteCost op de
-    // kaart) worden afgetrokken op het moment van casten (vóór de kaart op
-    // de stack komt), niet pas bij Resolve — zo staat de kost meteen vast
-    // en telt ze mee voor eventuele volgende casts terwijl deze kaart nog
-    // op de stack wacht. Enkel kaarttypes met een kost (cfr. TYPE_CONFIG:
-    // Manifestation/Incantation/Hex/Burden) betalen. Is arena.settings.
-    // autoPayCost uitgeschakeld (tandwiel-menu), dan gebeurt er hier niets
-    // — handig om dit specifieke stukje automatisering geïsoleerd te
-    // kunnen testen (of net uit te zetten om iets anders te testen).
-    ensureArenaSettings();
-    const castReadied = []; // Fase D (OnReady): kaarten die door de Slumber-tikken van deze cast ready werden
-    const castTicked = []; // Big bang: kaarten die een tijdteller verloren (OnTimeCounterRemoved)
-    let castActions = 0; // Hiaat 3 (OnActionTaken): aantal acties dat het casten kostte
-    if (arena.settings.autoPayCost && castPaysCost(card)){
-      const casterPlayer = arena.players[casterIdx];
-      // Sinds 2026-11-25 via de gedeelde spendResources (game-mechanics.js), dezelfde plek als payCosts en
-      // spendAction: elke besteedde actie (actionCost) tikt hier ook Slumber af/readiet kaarten.
-      // Hiaat 8c: kostverlagingen (Wizard Staff, ...) eerst; die zijn daarna op.
-      const castCost = engine.consumeCostReductions(casterIdx, card);
-      castActions = castCost.action;
-      const spent = spendResources(casterPlayer, castCost.spite, castActions, engine.holdCanReady);
-      spent.readied.forEach(x => castReadied.push(x));
-      (spent.ticked || []).forEach(x => castTicked.push(x));
-      if (spent.parts.length){
-        logAction(`💸 ${casterPlayer.name} betaalt ${spent.parts.join(" ")} om "${card.name || "(naamloos)"}" te casten` +
-          (spent.tickedCount || spent.readiedCount ? ` (${spent.tickedCount} tijdteller(s) verwerkt, ${spent.readiedCount} kaart(en) ready)` : ""), "pay-cost");
-      }
-    }
-
-    // Elke cardplay verhoogt de Spite van de TEGENSTANDER van de caster met
-    // één, meteen op het moment dat de kaart op de stack gaat (niet pas bij
-    // Resolve). Zelfde opt-out als de kost-betaling hierboven (tandwiel-menu,
-    // punt 3 — autoPayCost), aangezien dit dezelfde soort automatische
-    // tellerwijziging bij het casten is.
-    if (arena.settings.autoPayCost){
-      const opponentIdx = otherPlayerIdx(casterIdx);
-      const opponentPlayer = arena.players[opponentIdx];
-      opponentPlayer.counters.spite = (opponentPlayer.counters.spite || 0) + 1;
-      logAction(`🔥 ${opponentPlayer.name} krijgt +1 Spite door het casten van "${card ? (card.name || "(naamloos)") : "(verwijderde kaart)"}" (door ${arena.players[casterIdx].name})`, "spite-gain");
-      engine.firePlayerEvent("OnSpiteGained", opponentIdx, { amount: 1 });
-    }
-
-    let resolveDestPlayerIdx, resolveDestZone;
-    // Hiaat 8d (auteur: Public Debate kiest haar doelwit bij het casten): een Manifestation met een OnResolve-effect op
-    // "chosen", gesleept op een kaart van een ANDERE speler, landt in de zone van dezelfde kolom bij de CASTER zelf;
-    // de kaart waarop ze gesleept werd is haar doelwit.
-    const manifTargetsCard = isManifestation && targetInfo && targetInfo.instanceId && !targetInfo.onStack
-      && targetInfo.playerIdx !== null && targetInfo.playerIdx !== casterIdx
-      && (card.effects || []).some(e => e && e.kind === "trigger" && e.trigger === "OnResolve" && e.target === "chosen");
-    if (manifTargetsCard && destZone){
-      resolveDestPlayerIdx = casterIdx;
-      resolveDestZone = destZone;
-    } else if (isManifestation && destZone && destPlayerIdxForZone !== null){
-      resolveDestPlayerIdx = destPlayerIdxForZone;
-      resolveDestZone = destZone;
-    } else {
-      resolveDestPlayerIdx = casterIdx;
-      resolveDestZone = "discard";
-    }
-
-    let targetLabel;
-    if (targetInfo && targetInfo.cardId){
-      const targetCard = findCard(targetInfo.cardId);
-      const targetName = targetCard ? (targetCard.name || "(naamloos)") : "(kaart)";
-      if (targetInfo.onStack){
-        const stackCasterName = (targetInfo.stackCasterIdx !== undefined && arena.players[targetInfo.stackCasterIdx]) ? arena.players[targetInfo.stackCasterIdx].name : "?";
-        targetLabel = `${targetName} (op de stack, door ${stackCasterName})`;
-      } else {
-        const ownerName = (targetInfo.playerIdx !== null && arena.players[targetInfo.playerIdx]) ? arena.players[targetInfo.playerIdx].name : "?";
-        targetLabel = `${targetName} (${ownerName})`;
-      }
-    } else if (destZone){
-      const ownerName = (destPlayerIdxForZone !== null && arena.players[destPlayerIdxForZone]) ? arena.players[destPlayerIdxForZone].name : "?";
-      targetLabel = `${ZONE_LABELS[destZone] || destZone} (${ownerName})`;
-    } else {
-      targetLabel = "(geen specifiek doel)";
-    }
-
-    ci.tapped = false;
-    ci.counters = freshCounters();
-    ci.casterIdx = casterIdx;
-    ci.targetLabel = targetLabel;
-    ci.destPlayerIdx = resolveDestPlayerIdx;
-    ci.destZone = resolveDestZone;
-    // Doelwit zoals gekozen bij het casten (sleepbestemming), voor OnResolve-
-    // effecten met target "chosen": een specifieke kaart in play, of anders een
-    // In Play-zone van een speler. Bij een Manifestation is de zone haar eigen
-    // bestemming en dus geen doelwit.
-    ci.targetRef = castTargetRef(card, targetInfo, destPlayerIdxForZone, destZone);
-    if (targetInfo && targetInfo.mode) ci.chosenMode = targetInfo.mode; else delete ci.chosenMode;
-    // Bij het casten krijgt eerst de TEGENSTANDER van de caster de kans om
-    // te reageren (Resolve te klikken, of zelf iets bovenop te casten).
-    ci.priorityWith = otherPlayerIdx(casterIdx);
-
-    arena.stack.push(ci);
-    const casterName = arena.players[casterIdx].name;
-    const cardName = card ? (card.name || "(naamloos)") : "(naamloos)";
-    logAction(`🌀 ${casterName} cast "${cardName}" → ${targetLabel}`, "cast");
-    // OnPlayed: de gecaste kaart zelf, op het moment van casten (niet pas bij Resolve).
-    fireOnPlayedEffects(card, casterIdx);
-    // Expressietaal Stap 7b: andere kaarten (in play, of een Burden in de hand) reageren op het spelen (OnCardPlayed).
-    engine.fireCardPlayedEffects(card, casterIdx, ci.instanceId);
-    // Fase D: OnReady voor kaarten die door de Slumber-tikken van deze cast ready werden (na OnPlayed).
-    reactiveBlock(() => emitReadiedEvents(casterIdx, castReadied, castTicked));
-    // Hiaat 3: OnActionTaken, een keer per actie die het casten kostte.
-    engine.fireActionsTaken(casterIdx, castActions);
-    saveArena();
-    renderArenaBoard();
-  }
+  function castCardToStack(casterIdx, ci, destPlayerIdxForZone, destZone, targetInfo){ return engine.castCardToStack(casterIdx, ci, destPlayerIdxForZone, destZone, targetInfo); }
 
   // Resolve-klik op de bovenste (=meest recente) kaart van de stack.
   // - Klikt de TEGENSTANDER van de caster: die laat de kaart voorbij gaan,
   //   priority gaat naar de caster om af te ronden.
   // - Klikt de CASTER zelf (nadat hij priority terugkreeg): de kaart
   //   resolvet echt en verhuist van de stack naar zijn bestemming.
+  // Resolve-klik op de bovenste kaart van de stack (ROADMAP 2.4: uitvoering in de engine).
   function resolveStackTop(playerIdx){
     if (mpDispatchCommand("resolveStackTop", [playerIdx])) return;
-    if (!arena || !arena.stack || arena.stack.length === 0) return;
-    // Enkel de speler die deze client bedient mag voor zichzelf Resolve klikken (2026-11-25; voorheen enkel via de
-    // disabled-vlag van de knop, terwijl takeStack*/activate* dit wel controleerden).
-    const ownedResolver = clientOwnedPlayerIdx();
-    if (ownedResolver !== null && ownedResolver !== playerIdx) return;
-    const entry = arena.stack[arena.stack.length - 1];
-    if (entry.isInflict) return; // Inflict-entries lopen via takeStackInflict(), niet via Resolve
-    if (entry.isDamage) return; // damage-entries lopen via takeStackDamage(), niet via Resolve
-    if (entry.isConsult) return; // consult-entries lopen via de viewer (resolveConsult), niet via Resolve
-    if (entry.priorityWith !== playerIdx) return;
-    if (entry.isAbility){
-      // Activated ability (Stap 7): zelfde priority-flow als een gecaste kaart; bij Resolve door de
-      // eigenaar wordt het effect uitgevoerd. De bron-kaart hoeft er niet meer te zijn.
-      const abilityLabel = entry.sourceLabel || "(naamloos)";
-      if (playerIdx !== entry.casterIdx){
-        entry.priorityWith = entry.casterIdx;
-        logAction(`✅ ${arena.players[playerIdx].name} resolvet niets tegen de ability van "${abilityLabel}" — priority naar ${arena.players[entry.casterIdx].name}`, "resolve-pass");
-        saveArena();
-        renderArenaBoard();
-        return;
-      }
-      arena.stack.pop();
-      resolveAbilityEntry(entry);
-      saveArena();
-      renderArenaBoard();
-      return;
-    }
-    const card = findCard(entry.cardId);
-    const cardName = card ? (card.name || "(naamloos)") : "(naamloos)";
-    if (playerIdx !== entry.casterIdx){
-      entry.priorityWith = entry.casterIdx;
-      logAction(`✅ ${arena.players[playerIdx].name} resolvet niets tegen "${cardName}" — priority naar ${arena.players[entry.casterIdx].name}`, "resolve-pass");
-      saveArena();
-      renderArenaBoard();
-      return;
-    }
-    arena.stack.pop();
-    entry.tapped = false;
-    entry.counters = freshCounters();
-    const destPlayer = arena.players[entry.destPlayerIdx];
-    const destZoneKey = entry.destZone;
-    const casterIdxForFx = entry.casterIdx, targetRefForFx = entry.targetRef || null, wasDiscardTrigger = !!entry.isDiscardTrigger;
-    const destIdxForFx = entry.destPlayerIdx;
-    delete entry.casterIdx; delete entry.targetLabel; delete entry.destPlayerIdx; delete entry.destZone; delete entry.priorityWith; delete entry.targetRef; delete entry.isDiscardTrigger;
-    destPlayer[destZoneKey].push(entry);
-    logAction(`✨ "${cardName}" resolvet → ${ZONE_LABELS[destZoneKey] || destZoneKey} (${destPlayer.name})`, "resolve");
-    // Summoning sickness (Stap 9a-bis): een kaart met Slumber > 0 komt EXHAUSTED in spel, met de witte
-    // teller meteen op haar Slumber-waarde (via setTappedState, zoals de Exhaust-knop). Slumber 0 = ready.
-    // Enkel deze automatische bron (besluit 2): handmatig slepen en de pre-game Destiny-plaatsing niet.
-    // Zolang de kaart exhausted is kan ze een ExhaustSelf-cost niet betalen (canPayCosts).
-    if (card && isInPlayZone(destZoneKey) && (parseInt(card.slumber, 10) || 0) > 0){
-      setTappedState(entry, card, true, true);
-      logAction(`😴 "${cardName}" komt exhausted in spel (Slumber ${parseInt(card.slumber, 10)})`, "summoning-sickness");
-    }
-    // Waar de bronkaart nu ligt (enkel in play), voor kaart-effecten met target "self" (Stap 9b).
-    const sourceRefForFx = isInPlayZone(destZoneKey) ? { playerIdx: destIdxForFx, zone: destZoneKey, instanceId: entry.instanceId } : null;
-    // Big bang (Hiaat 7, Temporal): tijdtellers bij het in spel komen.
-    if (card && isInPlayZone(destZoneKey) && (parseInt(card.temporal, 10) || 0) > 0){
-      entry.counters.time = parseInt(card.temporal, 10);
-      logAction(`⏳ "${cardName}" komt in spel met ${entry.counters.time} tijdteller(s) (Temporal)`, "temporal");
-    }
-    fireOnResolveEffects(card, casterIdxForFx, targetRefForFx, sourceRefForFx, entry.chosenMode || null);
-    // OnEnterPlay (Stap 8): enkel als de kaart naar een in-play zone resolvet (automatische bron).
-    if (sourceRefForFx) fireEnterPlayEffects(card, destIdxForFx, sourceRefForFx, targetRefForFx);
-    // Een Burden die via END TURN op de stack kwam is nu effectief gediscard.
-    if (wasDiscardTrigger) fireOnDiscardEffects(card, casterIdxForFx);
-    saveArena();
-    renderArenaBoard();
+    engine.resolveStackTop(clientOwnedPlayerIdx(), playerIdx);
   }
 
   // ---------- Stack-acties: UI-laag bovenop shared/game-engine.js (2026-11-25) ----------
@@ -2250,40 +2249,15 @@
   // spelers moeten zelf hun eigen vak omschakelen; zodra ready[0] én ready[1]
   // beide true zijn, start automatisch beurt 1 van de vooraf willekeurig
   // bepaalde starter (readyCheck.starterIdx, bepaald in startArena()).
+  // Ready/Preparing vóór beurt 1 (ROADMAP 2.4: uitvoering in de engine). In solo-modus mag je beide vakken bedienen.
   function toggleReady(seatIdx){
     if (mpDispatchCommand("toggleReady", [seatIdx])) return;
-    if (!arena || !arena.readyCheck) return;
-    if (!soloMode){
-      const owned = clientOwnedPlayerIdx();
-      if (owned !== null && owned !== seatIdx) return; // niet je eigen vak — de knop staat sowieso al disabled
-    }
-    arena.readyCheck.ready[seatIdx] = !arena.readyCheck.ready[seatIdx];
-    const p = arena.players[seatIdx];
-    logAction(`${p ? p.name : "Speler"} is nu ${arena.readyCheck.ready[seatIdx] ? "Ready" : "aan het voorbereiden"}.`, "misc");
-    if (arena.readyCheck.ready[0] && arena.readyCheck.ready[1]){
-      const starterIdx = arena.readyCheck.starterIdx;
-      delete arena.readyCheck;
-      startPlayerTurn(starterIdx); // roept zelf al saveArena()+renderArenaBoard() aan
-      return;
-    }
-    saveArena();
-    renderArenaBoard();
+    engine.toggleReady(soloMode ? null : clientOwnedPlayerIdx(), seatIdx);
   }
 
   // Start de beurt van een speler: zet arena.turn, trekt automatisch 5
   // kaarten (met reshuffle indien nodig, zie drawCards) en logt dit.
-  function startPlayerTurn(playerIdx){
-    arena.turn = playerIdx;
-    // Hiaat 8a: "until your next turn" van deze speler is voorbij.
-    engine.expireLingering("untilYourNextTurn", playerIdx);
-    const p = arena.players[playerIdx];
-    const drawn = drawCards(playerIdx, 5);
-    logAction(`▶️ Beurt van ${p.name} begint — ${drawn} kaart(en) getrokken`, "turn-start");
-    // StartOfTurn NA het trekken van de 5 kaarten (Effecten-spec besluit 3).
-    fireTurnTriggers("StartOfTurn", playerIdx);
-    saveArena();
-    renderArenaBoard();
-  }
+  function startPlayerTurn(playerIdx){ engine.startPlayerTurn(playerIdx); }
 
   // Burden die bij END TURN uit de hand gediscard wordt (2026-10-10): gedraagt zich als
   // een gespeelde kaart zonder target. Geen kost, geen Spite-winst: de eigenaar is de
@@ -2307,35 +2281,361 @@
   // Instelling staticEffects (Statics Fase B, besluit B6, default AAN): uit = alle statics (Fase A en B) staan stil en de
   // arena leest de basiswaarden. Dat gaat via staticFind: een opzoekfunctie die bij uitgeschakelde statics geen kaartdata
   // teruggeeft, zodat collectStaticSources niets verzamelt (geen aparte vlag in de pure functies nodig).
-  function staticsOn(){ ensureArenaSettings(); return !arena || !arena.settings || arena.settings.staticEffects !== false; }
-  function staticFind(cardId){ return staticsOn() ? findCard(cardId) : null; }
-  function effStat(playerIdx, key){ return effectiveStat(arena.players, playerIdx, key, staticFind); }
-  function handLimitOf(playerIdx){ return effectiveLimit(arena.players, playerIdx, "handSize", effStat(playerIdx, "mind"), staticFind); }
+  function staticsOn(){ return engine.staticsOn(); }
+  function staticFind(cardId){ return engine.staticFind(cardId); }
+  function effStat(playerIdx, key){ return engine.effStat(playerIdx, key); }
+  function handLimitOf(playerIdx){ return engine.handLimitOf(playerIdx); }
 
-  function endPlayerTurn(playerIdx, afterDiscard){
-    if (!arena || arena.turn !== playerIdx) return;
-    // Hiaat 8c (auteur): ongebruikte kostverlagingen van deze speler vervallen op het einde van zijn beurt.
-    engine.expireLingering("endOfYourTurn", playerIdx);
-    const p = arena.players[playerIdx];
-    const mind = handLimitOf(playerIdx);
-    if (p.hand.length > mind){
-      const toDiscard = p.hand.slice(mind);
-      p.hand = p.hand.slice(0, mind);
-      logAction(`⏭️ ${p.name} beëindigt de beurt — eerste ${mind} kaart(en) in hand behouden, ${toDiscard.length} gediscard`, "turn-end");
-      // Burdens eerst op de stack, daarna de OnDiscard-effecten van de rechtstreeks gediscarde kaarten
-      // (Burdens op de stack vuren pas bij hun Resolve). Sinds Consult-spec C1 in de engine.
-      discardCardsWithTriggers(playerIdx, toDiscard);
-    } else {
-      logAction(`⏭️ ${p.name} beëindigt de beurt`, "turn-end");
-    }
-    if (typeof afterDiscard === "function") afterDiscard();
-    // EndOfTurn NA de hand-limiet, de OnDiscard-effecten en de directe rest-effecten, vlak voor
-    // de beurtwissel (Effecten-spec vraag 3): een hier getrokken kaart blijft in de hand en is
-    // beschikbaar tijdens de beurt van de tegenstander. Vuurt ook zonder turnRedux.
-    fireTurnTriggers("EndOfTurn", playerIdx);
-    saveArena();
-    startPlayerTurn(otherPlayerIdx(playerIdx));
+  function endPlayerTurn(playerIdx, afterDiscard){ engine.endPlayerTurn(playerIdx, afterDiscard); }
+
+  // Korte samenvatting voor de melding bij het einde van de partij.
+  function gameOverSummary(){
+    const g = arena && arena.gameOver;
+    if (!g) return "";
+    const line = (p) => `${p.name}: ${p.deck.length} in deck, ${p.hand.length} in hand, ${p.discard.length} in discard, ${p.banished.length} gebanisht.`;
+    return `${arena.players[g.winnerIdx].name} wint` + (g.turnCount ? ` in beurt ${g.turnCount}` : "") + ". " +
+      (g.reason ? g.reason + ". " : "") + arena.players.map(line).join(" ");
   }
+
+  // De engine zet arena.gameOver zonder popup; de arena meldt een nieuwe uitslag één keer (ook bij de tegenstander in
+  // multiplayer, want gameOver zit in de gedeelde stand). Het bord blijft daarna gewoon bruikbaar.
+  let announcedGameOverAt = null;
+  function announceGameOver(){
+    const g = arena && arena.phase === "board" ? arena.gameOver : null;
+    if (!g || g.at === announcedGameOverAt) return;
+    announcedGameOverAt = g.at;
+    // ROADMAP 2.3: stand afsluiten en de uitslag eenmalig in de historiek van deze browser bewaren.
+    if (!g.recorded && arena.stats){
+      statsEndTurn(arena);
+      saveResultToHistory(statsResultRecord(arena));
+      g.recorded = true;
+      saveArenaLocal();
+    }
+    setTimeout(() => showArenaNotice("🏁 Einde van de partij", gameOverSummary() + " Meer details: knop 📊 Statistieken."), 50);
+  }
+
+  // ---------- Bot (ROADMAP 2.2, 2026-12-06) ----------
+  // De beslissingen staan in shared/bot-player.js (pure functies, getest). Hier enkel: na elke hertekening kijken of de
+  // bot iets moet doen, en dat dan uitvoeren met DEZELFDE functies als de knoppen van een mens. Eén stap per tik, met een
+  // korte pauze zodat je kan volgen wat er gebeurt. Enkel in solo-modus, en nooit terwijl er een keuzevenster open is.
+  const BOT_DELAY_MS = 450;
+  let botTimer = null;
+  let botStuck = { key: "", count: 0 };
+
+  function botActive(){
+    return !!(arena && arena.phase === "board" && arena.bot && !arena.bot.paused && !mpConnected && !arena.gameOver);
+  }
+
+  function scheduleBotTick(){
+    announceGameOver();
+    updateBotButton();
+    if (botTimer || !botActive()) return;
+    botTimer = setTimeout(() => { botTimer = null; runBotStep(); }, BOT_DELAY_MS);
+  }
+
+  function anyArenaOverlayOpen(){
+    return [arenaChoiceOverlay, arenaNoticeOverlay, arenaZoomOverlay, arenaPileOverlay, arenaConsultOverlay].some(o => o && o.isOpen());
+  }
+
+  function runBotStep(){
+    if (!botActive()) return;
+    if (anyArenaOverlayOpen()){ scheduleBotTick(); return; }
+    const botIdx = arena.bot.idx;
+    ensureArenaSettings();
+    // ROADMAP 2.5: de AI (shared/ai-player.js) kiest uit engine.legalActions; de bot krijgt de legale doelwitten mee.
+    const step = (arena.bot.mode === "ai" && typeof decideAiStep === "function")
+      ? decideAiStep({ arena, engine, playerIdx: botIdx, findCard })
+      : decideBotStep({
+          arena, botIdx, mode: arena.bot.mode, findCard,
+          canCast: (ci) => { const r = checkCastLegalityForArena(botIdx, ci); return !!(r && r.ok); },
+          castOptions: (ci) => engine.legalActions(botIdx).filter(a => a.kind === "cast" && a.instanceId === ci.instanceId)
+        });
+    if (!step) return; // de mens is aan zet; de volgende hertekening plant een nieuwe tik
+    const revBefore = arena.revision;
+    executeBotStep(botIdx, step);
+    // Vangnet: als dezelfde stap drie keer niets verandert, stopt de bot (anders hangt hij in een lus).
+    const key = JSON.stringify(step);
+    if (arena && arena.revision === revBefore){
+      botStuck = botStuck.key === key ? { key, count: botStuck.count + 1 } : { key, count: 1 };
+      if (botStuck.count >= 3){
+        arena.bot.paused = true;
+        logAction(`🤖 De bot is gepauzeerd: de stap "${step.kind}" lukt niet. Speel deze stap zelf voor speler 2 en hervat de bot met de 🤖-knop.`, "misc");
+        botStuck = { key: "", count: 0 };
+        saveArena(); renderArenaBoard();
+        return;
+      }
+      scheduleBotTick();
+    } else {
+      botStuck = { key: "", count: 0 };
+    }
+  }
+
+  function executeBotStep(botIdx, step){
+    const p = arena.players[botIdx];
+    switch (step.kind){
+      case "placeDestinies": {
+        // Voor beurt 1, zoals een mens die zijn Destinies sleept: vuurt niets (pre-game plaatsing).
+        const keep = [];
+        p.hand.forEach(ci => {
+          const card = findCard(ci.cardId);
+          if (card && card.type === "Destiny"){ p[botBestZone(card)].push(ci); logAction(`🤖 ${p.name} legt Destiny "${card.name}" in ${ZONE_LABELS[botBestZone(card)]}`, "misc"); }
+          else keep.push(ci);
+        });
+        p.hand = keep;
+        saveArena(); renderArenaBoard();
+        return;
+      }
+      case "ready": toggleReady(botIdx); return;
+      case "resolve": resolveStackTop(botIdx); return;
+      case "takeDamage": takeStackDamage(step.entryId, step.damageType || undefined); return;
+      case "takeInflict": takeStackInflict(step.entryId); return;
+      case "consult": notifyRefusal(engine.resolveConsult(botIdx, step.entryId, step.decision)); return;
+      case "attack": activateMinionAttack(botIdx, step.zone, step.instanceId, step.targetRef || null); return;
+      case "ability": activateAbility(botIdx, step.zone, step.instanceId, step.abilityIdx, step.targetRef || null); return;
+      case "cast": castFromZone(botIdx, step.zone || "hand", step.instanceId, step.destPlayerIdx, step.destZone, step.targetInfo || null); return;
+      case "endTurn": finishEndTurn(botIdx, step.shieldKey); return;
+    }
+  }
+
+  function updateBotButton(){
+    const btn = document.getElementById("btn-bot-toggle");
+    if (!btn) return;
+    const show = !!(arena && arena.phase === "board" && arena.bot);
+    btn.style.display = show ? "" : "none";
+    if (!show) return;
+    btn.textContent = arena.bot.paused ? "🤖 Bot gepauzeerd ▶" : `🤖 ${({ goldfish: "Goldfish", attacker: "Aanvaller", ai: "AI" })[arena.bot.mode] || "Bot"} ⏸`;
+    btn.classList.toggle("paused", !!arena.bot.paused);
+  }
+
+  document.getElementById("btn-bot-toggle").addEventListener("click", () => {
+    if (!arena || !arena.bot) return;
+    arena.bot.paused = !arena.bot.paused;
+    logAction(`🤖 Bot ${arena.bot.paused ? "gepauzeerd" : "hervat"}`, "misc");
+    saveArena(); renderArenaBoard();
+  });
+
+
+  // ---------- Statistiekenpaneel (ROADMAP 2.3, 2026-12-06) ----------
+  // Leest arena.stats (shared/game-stats.js) en de uitslagenhistoriek in localStorage. Puur weergave + export.
+  const STATS_CHART_KEYS = [
+    ["cardsLeft", "Kaarten over (deck + hand + discard)"], ["banished", "Gebanisht (totaal)"], ["dmgTakenTurn", "Schade genomen per beurt"],
+    ["bodyShield", "Body-schild"], ["mindShield", "Mind-schild"], ["soulShield", "Soul-schild"], ["spite", "Spite"], ["inPlay", "Kaarten in play"]
+  ];
+  let statsView = { tab: "match", chart: "cardsLeft", confirmClear: false };
+
+  function loadResultHistory(){
+    try { const r = JSON.parse(localStorage.getItem(STATS_RESULTS_KEY) || "[]"); return Array.isArray(r) ? r : []; } catch (e) { return []; }
+  }
+  function saveResultToHistory(record){
+    try { localStorage.setItem(STATS_RESULTS_KEY, JSON.stringify(statsAddResult(loadResultHistory(), record))); } catch (e) { /* opslag vol of niet beschikbaar */ }
+  }
+
+  function downloadText(text, filename, mime){
+    // BOM zodat Excel de accenten (UTF-8) juist leest.
+    const blob = new Blob(["﻿" + text], { type: mime || "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function statsFileStamp(){
+    const d = new Date(), pad = (x) => String(x).padStart(2, "0");
+    return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+  }
+
+  // Lijngrafiek (SVG) met een lijn per speler; points = [{ n, values: [v0, v1] }].
+  function statsChartSvg(points){
+    if (!points.length) return `<div class="stats-empty">Nog geen beurten gespeeld.</div>`;
+    const W = 840, H = 210, L = 34, R = 10, T = 10, B = 24;
+    const maxV = Math.max(1, ...points.map(p => Math.max(p.values[0], p.values[1])));
+    const x = (i) => L + (points.length === 1 ? (W - L - R) / 2 : i * (W - L - R) / (points.length - 1));
+    const y = (v) => T + (H - T - B) * (1 - v / maxV);
+    const line = (pi, color) => `<polyline fill="none" stroke="${color}" stroke-width="2" points="${points.map((p, i) => `${x(i).toFixed(1)},${y(p.values[pi]).toFixed(1)}`).join(" ")}"/>` +
+      points.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.values[pi]).toFixed(1)}" r="2.5" fill="${color}"><title>Beurt ${p.n}: ${p.values[pi]}</title></circle>`).join("");
+    const ticks = [0, Math.round(maxV / 2), maxV].filter((v, i, a) => a.indexOf(v) === i)
+      .map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--border-soft)"/><text x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${v}</text>`).join("");
+    const every = Math.max(1, Math.ceil(points.length / 20));
+    const xl = points.map((p, i) => (i % every === 0 || i === points.length - 1) ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${p.n}</text>` : "").join("");
+    return `<svg class="stats-svg" viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet">${ticks}${xl}${line(0, "var(--gold)")}${line(1, "var(--stat-mind)")}</svg>`;
+  }
+
+  function statsChartPoints(key){
+    if (key === "dmgTakenTurn"){
+      return ((arena.stats && arena.stats.turns) || []).map(t => ({ n: t.n, values: [0, 1].map(pi => t.dmgTaken[pi].body + t.dmgTaken[pi].mind + t.dmgTaken[pi].soul) }));
+    }
+    return statsSeries(arena, key);
+  }
+
+  function statsMatchHtml(){
+    if (!arena || arena.phase !== "board") return `<div class="stats-empty">Geen lopende partij.</div>`;
+    if (!arena.stats) return `<div class="stats-empty">Deze partij begon voor de statistieken bestonden; start een nieuwe partij.</div>`;
+    const names = arena.players.map(p => escapeHtml(p.name));
+    const sum = statsSummary(arena);
+    const g = arena.gameOver;
+    const meta = arena.meta || {};
+    const status = g ? `🏁 ${escapeHtml(arena.players[g.winnerIdx].name)} wint in beurt ${g.turnCount || "?"}.`
+      : `Beurt ${arena.turnCount || 0}` + (arena.turn !== null && arena.turn !== undefined ? ` — ${escapeHtml(arena.players[arena.turn].name)} is aan zet.` : ".");
+    const deckLine = (meta.decks || []).some(Boolean) ? `<br>Decks: ${names[0]}: ${escapeHtml(meta.decks[0] || "?")} · ${names[1]}: ${escapeHtml(meta.decks[1] || "?")}` +
+      (meta.botMode ? ` · bot: ${escapeHtml(BOT_MODE_LABELS[meta.botMode] || meta.botMode)}` : "") : "";
+    const dmg = (o) => `${o.body}/${o.mind}/${o.soul}`;
+    const row = (label, f) => `<tr><td>${label}</td><td>${f(sum[0], 0)}</td><td>${f(sum[1], 1)}</td></tr>`;
+    const summaryTable = `<table class="stats-table"><thead><tr><th></th><th>${names[0]}</th><th>${names[1]}</th></tr></thead><tbody>
+      ${row("Eigen beurten", s => s.ownTurns)}
+      ${row("Acties (per eigen beurt)", s => `${s.actions} (${s.actionsPerOwnTurn})`)}
+      ${row("Kaarten gecast", s => s.casts)}
+      ${row("Aanvallen", s => s.attacks)}
+      ${row("Kaarten getrokken", s => s.draws)}
+      ${row("Schade gedaan B/M/S", s => `${dmg(s.dealt)} = <b>${s.dealtTotal}</b>`)}
+      ${row("Schade gedaan per eigen beurt", s => `<b>${s.dealtPerOwnTurn}</b>`)}
+      ${row("Schade genomen B/M/S", s => `${dmg(s.taken)} = ${s.takenTotal}`)}
+      ${row("Opgevangen door het schild", s => s.absorbed)}
+      ${row("Gebanisht door schade (waarvan overflow)", s => `${s.banished} (${s.overflow})`)}
+      ${row("Nu: deck / hand / discard / banished", s => s.now ? `${s.now.deck} / ${s.now.hand} / ${s.now.discard} / ${s.now.banished}` : "")}
+      ${row("Nu: kaarten over", (s, pi) => s.now ? `<b>${s.now.cardsLeft}</b>` : "")}
+    </tbody></table>`;
+    const chartSel = `<div class="stats-chart-row"><select id="stats-chart-key">${STATS_CHART_KEYS.map(([k, l]) => `<option value="${k}" ${k === statsView.chart ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <div class="stats-legend"><span><i style="background:var(--gold)"></i>${names[0]}</span><span><i style="background:var(--stat-mind)"></i>${names[1]}</span></div></div>`;
+    const turns = arena.stats.turns.slice().reverse();
+    const now = statsSnapshot(arena);
+    const turnRows = turns.map(t => {
+      const snap = t.end || now;
+      const d = (pi) => t.dmgDealt[pi].body + t.dmgDealt[pi].mind + t.dmgDealt[pi].soul;
+      return `<tr><td>${t.n}</td><td style="text-align:left">${names[t.playerIdx]}</td>
+        <td>${t.actions[0]} / ${t.actions[1]}</td><td>${t.casts[0]} / ${t.casts[1]}</td><td>${t.attacks[0]} / ${t.attacks[1]}</td>
+        <td>${d(0)} / ${d(1)}</td><td>${t.banished[0]} / ${t.banished[1]}</td><td>${snap[0].cardsLeft} / ${snap[1].cardsLeft}</td>
+        <td>${snap[0].bodyShield}·${snap[0].mindShield}·${snap[0].soulShield} / ${snap[1].bodyShield}·${snap[1].mindShield}·${snap[1].soulShield}</td></tr>`;
+    }).join("");
+    const turnTable = turns.length ? `<div class="stats-scroll"><table class="stats-table"><thead><tr><th>Beurt</th><th style="text-align:left">Aan zet</th>
+      <th>Acties</th><th>Casts</th><th>Aanvallen</th><th>Schade gedaan</th><th>Gebanisht</th><th>Kaarten over</th><th>Schilden B·M·S</th></tr></thead>
+      <tbody>${turnRows}</tbody></table></div><div class="stats-status" style="margin-top:4px;">Per kolom: ${names[0]} / ${names[1]}; standen aan het einde van de beurt.</div>` : "";
+    const canRematch = soloMode && !mpConnected;
+    return `<div class="stats-status">${status}${deckLine}</div>${summaryTable}
+      <h4>Verloop per beurt</h4>${chartSel}<div id="stats-chart">${statsChartSvg(statsChartPoints(statsView.chart))}</div>
+      ${turnTable}
+      <div class="stats-actions">
+        <button type="button" class="btn" id="stats-export-csv">⬇ CSV (per beurt)</button>
+        <button type="button" class="btn btn-subtle" id="stats-export-json">⬇ JSON (alles)</button>
+        ${canRematch ? `<button type="button" class="btn primary" id="stats-rematch" title="Nieuwe partij met dezelfde decks, stats en bot">🔁 Opnieuw met dezelfde instellingen</button>` : ""}
+      </div>`;
+  }
+
+  function statsHistoryHtml(){
+    const res = loadResultHistory();
+    if (!res.length) return `<div class="stats-empty">Nog geen afgelopen partijen in deze browser. Elke partij die eindigt (een Wizard verslagen) komt hier automatisch bij.</div>`;
+    const rows = res.map(r => {
+      const d = new Date(r.at), pad = (x) => String(x).padStart(2, "0");
+      const cell = (pi) => { const p = r.players[pi] || {}; return `<td class="${r.winnerIdx === pi ? "win" : ""}" style="text-align:left">${r.winnerIdx === pi ? "🏆 " : ""}${escapeHtml(p.name || "?")}<br><span style="color:var(--ink-dim)">${escapeHtml(p.deck || "")}${p.stats ? " · " + escapeHtml(p.stats) : ""}</span></td><td>${p.dealt ?? ""}<br><span style="color:var(--ink-dim)">${p.dealtPerOwnTurn ?? ""}/beurt</span></td>`; };
+      return `<tr><td>${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}</td><td>${r.turnCount}</td>${cell(0)}${cell(1)}<td style="text-align:left">${escapeHtml(r.bot ? (BOT_MODE_LABELS[r.bot] || r.bot).split(" (")[0] : "—")}</td></tr>`;
+    }).join("");
+    const turnsAll = res.map(r => r.turnCount).filter(n => n > 0);
+    const avg = turnsAll.length ? Math.round(10 * turnsAll.reduce((a, b) => a + b, 0) / turnsAll.length) / 10 : 0;
+    return `<div class="stats-status">${res.length} partij(en) in deze browser · gemiddeld ${avg} beurten. Nieuwste eerst.</div>
+      <div class="stats-scroll" style="max-height:420px;"><table class="stats-table"><thead><tr><th>Datum</th><th>Beurten</th>
+      <th style="text-align:left">Speler 1 · deck · stats</th><th>Schade</th><th style="text-align:left">Speler 2 · deck · stats</th><th>Schade</th><th style="text-align:left">Bot</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+      <div class="stats-actions">
+        <button type="button" class="btn" id="stats-history-csv">⬇ CSV (alle partijen)</button>
+        <button type="button" class="btn btn-subtle" id="stats-history-clear">${statsView.confirmClear ? "Zeker? Klik nog eens om alles te wissen" : "🗑 Historiek wissen"}</button>
+      </div>`;
+  }
+
+  const arenaStatsOverlay = createOverlayManager({
+    id: "arena-stats-overlay",
+    mount: () => document.getElementById("view-arena"),
+    renderContent(el, state, ctx){
+      el.innerHTML = `<div class="stats-box">
+        <h3>📊 Statistieken</h3>
+        <button type="button" class="stats-close" title="Sluiten">×</button>
+        <div class="stats-tabs">
+          <button type="button" class="btn ${statsView.tab === "match" ? "active" : ""}" data-stats-tab="match">Deze partij</button>
+          <button type="button" class="btn ${statsView.tab === "history" ? "active" : ""}" data-stats-tab="history">Historiek (alle partijen)</button>
+        </div>
+        ${statsView.tab === "match" ? statsMatchHtml() : statsHistoryHtml()}
+      </div>`;
+      el.querySelector(".stats-close").addEventListener("click", ctx.close);
+      el.querySelectorAll("[data-stats-tab]").forEach(b => b.addEventListener("click", () => { statsView.tab = b.dataset.statsTab; statsView.confirmClear = false; ctx.render(); }));
+      const sel = el.querySelector("#stats-chart-key");
+      if (sel) sel.addEventListener("change", () => { statsView.chart = sel.value; el.querySelector("#stats-chart").innerHTML = statsChartSvg(statsChartPoints(statsView.chart)); });
+      const on = (id, f) => { const b = el.querySelector("#" + id); if (b) b.addEventListener("click", f); };
+      on("stats-export-csv", () => downloadText(statsToCsv(arena), `wizards-partij-${statsFileStamp()}.csv`));
+      on("stats-export-json", () => downloadText(JSON.stringify({ meta: arena.meta || null, players: arena.players.map(p => p.name), gameOver: arena.gameOver || null, summary: statsSummary(arena), stats: arena.stats }, null, 2), `wizards-partij-${statsFileStamp()}.json`, "application/json"));
+      on("stats-rematch", () => { ctx.close(); startArena(); });
+      on("stats-history-csv", () => downloadText(statsResultsToCsv(loadResultHistory()), `wizards-uitslagen-${statsFileStamp()}.csv`));
+      on("stats-history-clear", () => {
+        if (!statsView.confirmClear){ statsView.confirmClear = true; ctx.render(); return; }
+        try { localStorage.removeItem(STATS_RESULTS_KEY); } catch (e) {}
+        statsView.confirmClear = false; ctx.render();
+      });
+    }
+  });
+
+  document.getElementById("btn-stats").addEventListener("click", () => { statsView.confirmClear = false; arenaStatsOverlay.open({}); });
+
+  // ---------- Simulatiepaneel (ROADMAP 2.6, 2026-12-06) ----------
+  // Speelt N partijen met shared/game-sim.js op de decks en stats van de setup, in porties zodat de pagina bruikbaar blijft.
+  let simRunning = false;
+  let simLast = null;
+
+  function runSimulationFromSetup(){
+    if (simRunning) return;
+    const qtyA = myPendingPick.qty || {}, qtyB = soloP2Pick.qty || {};
+    const cnt = (q) => Object.values(q).reduce((a, b) => a + (b || 0), 0);
+    if (!cnt(qtyA) || !cnt(qtyB)){ alert("Kies eerst voor beide spelers een deck (bv. met 🧪 Testdeck)."); return; }
+    const n = Math.max(1, Math.min(5000, parseInt(document.getElementById("sim-n").value, 10) || 200));
+    const seedTxt = document.getElementById("sim-seed").value.trim();
+    const ctrl = document.getElementById("p2-controller").value;
+    const modes = [document.getElementById("sim-mode-p1").value, ctrl === "manual" ? "attacker" : ctrl];
+    const names = [document.getElementById("my-name").value || "Speler 1", document.getElementById("p2-name").value || "Speler 2"];
+    const opts = { qty: [qtyA, qtyB], startStats: [readStartStats("my") || { body: 3, mind: 3, soul: 3 }, readStartStats("p2") || { body: 3, mind: 3, soul: 3 }],
+      modes, names, findCard, deckLabels: [myPendingPick.deckLabel || "deck 1", soloP2Pick.deckLabel || "deck 2"] };
+    const rng = seedTxt ? simRng(seedTxt) : null;
+    const games = [];
+    const prog = document.getElementById("sim-progress");
+    const btn = document.getElementById("btn-simulate");
+    simRunning = true; btn.disabled = true;
+    const t0 = Date.now();
+    const chunk = () => {
+      const realRandom = Math.random;
+      if (rng) Math.random = rng;
+      try {
+        const until = Date.now() + 40;
+        while (games.length < n && Date.now() < until) games.push(simPlayGame(Object.assign({}, opts, { starter: games.length % 2 })));
+      } finally { Math.random = realRandom; }
+      prog.textContent = `${games.length}/${n} …`;
+      if (games.length < n){ setTimeout(chunk, 0); return; }
+      simRunning = false; btn.disabled = false;
+      prog.textContent = `${n} partijen in ${((Date.now() - t0) / 1000).toFixed(1)} s`;
+      const summary = simSummarize(games);
+      simLast = { opts, games, summary, seed: seedTxt };
+      arenaSimOverlay.open({});
+    };
+    chunk();
+  }
+
+  const arenaSimOverlay = createOverlayManager({
+    id: "arena-sim-overlay",
+    mount: () => document.getElementById("view-arena"),
+    renderContent(el, state, ctx){
+      if (!simLast){ ctx.close(); return; }
+      const report = simReportText(simLast.summary, { names: simLast.opts.names, deckLabels: simLast.opts.deckLabels, modes: simLast.opts.modes, startStats: simLast.opts.startStats, seed: simLast.seed });
+      el.innerHTML = `<div class="stats-box">
+        <h3>🧪 Simulatie</h3>
+        <button type="button" class="stats-close" title="Sluiten">×</button>
+        <pre class="sim-report">${escapeHtml(report)}</pre>
+        <div class="stats-actions">
+          <button type="button" class="btn" id="sim-export-csv">⬇ CSV (per partij)</button>
+          <button type="button" class="btn btn-subtle" id="sim-export-json">⬇ JSON (alles)</button>
+          <button type="button" class="btn btn-subtle" id="sim-copy">📋 Rapport kopiëren</button>
+        </div>
+      </div>`;
+      el.querySelector(".stats-close").addEventListener("click", ctx.close);
+      el.querySelector("#sim-export-csv").addEventListener("click", () => downloadText(simGamesCsv(simLast.games, simLast.opts.names), `wizards-simulatie-${statsFileStamp()}.csv`));
+      el.querySelector("#sim-export-json").addEventListener("click", () => downloadText(JSON.stringify({ options: { decks: simLast.opts.deckLabels, modes: simLast.opts.modes, startStats: simLast.opts.startStats, seed: simLast.seed, n: simLast.games.length }, summary: simLast.summary, games: simLast.games }, null, 2), `wizards-simulatie-${statsFileStamp()}.json`, "application/json"));
+      el.querySelector("#sim-copy").addEventListener("click", (e) => { try { navigator.clipboard.writeText(report); e.target.textContent = "✓ Gekopieerd"; } catch (err) {} });
+    }
+  });
+  document.getElementById("btn-simulate").addEventListener("click", runSimulationFromSetup);
+
 
   // ---- Generic centered choice popup (shared/overlay.js, Fase 3a) ----
   const arenaChoiceOverlay = createOverlayManager({
@@ -2452,19 +2752,10 @@
 
   // De uitvoering van END TURN na de schildkeuze (shieldKey null = zonder turnRedux, het oude gedrag). Eigen functie zodat
   // een gast dit als één commando naar de host stuurt; de host controleert beurt en eigenaar.
+  // De uitvoering van END TURN na de schildkeuze (ROADMAP 2.4: in de engine). Als gast: commando naar de host.
   function finishEndTurn(playerIdx, shieldKey){
     if (mpDispatchCommand("finishEndTurn", [playerIdx, shieldKey])) return;
-    if (!arena || arena.turn !== playerIdx) return;
-    const ownedEnder = clientOwnedPlayerIdx();
-    if (ownedEnder !== null && ownedEnder !== playerIdx) return;
-    if (shieldKey === null || shieldKey === undefined){ endPlayerTurn(playerIdx); return; }
-    restPlayer(playerIdx, shieldKey);
-    // Rest-triggers (stack-entries) vóór endPlayerTurn: de Burdens uit de hand komen daar
-    // bovenop te liggen en worden dus eerst afgehandeld (Inflict-spec vraag 4).
-    // Fase "stack" (Inflict) nu, vóór de discard; fase "direct" (Draw/Gain) pas NA de
-    // automatische discard, zodat een getrokken kaart in de hand blijft (Effecten-spec vraag 3).
-    fireRestTriggers(playerIdx, "stack");
-    endPlayerTurn(playerIdx, () => fireRestTriggers(playerIdx, "direct"));
+    engine.finishEndTurn(clientOwnedPlayerIdx(), playerIdx, shieldKey);
   }
 
 
@@ -2480,54 +2771,7 @@
 
   function restPlayer(playerIdx, shieldKey){
     if (mpDispatchCommand("restPlayer", [playerIdx, shieldKey])) return;
-    const p = arena.players[playerIdx];
-    const shieldLabels = { bodyShield: "Body-schild", mindShield: "Mind-schild", soulShield: "Soul-schild" };
-    if (shieldKey && Object.prototype.hasOwnProperty.call(p.counters, shieldKey)){
-      p.counters[shieldKey] = (p.counters[shieldKey] || 0) + 1;
-    }
-    ensureArenaSettings();
-    const turnRedux = !!arena.settings.turnRedux;
-    let readiedCount = 0, tickedCount = 0;
-    // Oud gedrag (turnRedux uit): rest telt ook de Time Counters van je
-    // permanents af en ontt​apt ze. Met turnRedux gebeurt dat enkel nog door
-    // acties te spenderen (spendAction/castCardToStack -> tickSlumberOnce).
-    if (!turnRedux){
-      ["inPlayBody", "inPlayMind", "inPlaySoul"].forEach(zone => {
-        p[zone].forEach(ci => {
-          if (!ci.tapped) return;
-          if ((ci.counters.white || 0) > 0){
-            ci.counters.white -= 1;
-            tickedCount++;
-          } else {
-            if (!engine.holdCanReady(ci)) return; // Hiaat 8d (Public Debate)
-            ci.tapped = false;
-            readiedCount++;
-          }
-        });
-      });
-    }
-    if (turnRedux){
-      // Spite zakt naar de huidige Soul-stat, of blijft behouden als ze al
-      // <= Soul-stat is.
-      const soulStat = effStat(playerIdx, "soul");
-      const spiteBefore = p.counters.spite || 0;
-      if (spiteBefore > soulStat){
-        p.counters.spite = soulStat;
-        logAction(`🔥 ${p.name}: Spite zakt van ${spiteBefore} naar ${soulStat} (Soul-stat)`, "spite-drop");
-      }
-    } else {
-      // Rest verliest ook alle opgespaarde Spite (cfr. regels: "Resting is the
-      // primary way ... but they lose all stored Spite in doing so").
-      p.counters.spite = 0;
-    }
-    // Rest herstelt ook de actie-teller: die wordt gelijkgesteld aan de
-    // Body-waarde van de wizard (p.counters.bodyStat).
-    // Statics Fase B (B1): effectieve Body-stat + statics van type restActions (nooit onder 0).
-    p.counters.actions = effectiveRestActions(arena.players, playerIdx, staticFind);
-    logAction(`😴 ${p.name} rust — ${shieldLabels[shieldKey] || shieldKey} aangevuld, acties hersteld naar ${p.counters.actions}` +
-      (readiedCount || tickedCount ? ` (${readiedCount} kaart(en) ready, ${tickedCount} tijdteller(s) verwerkt)` : ""), "rest");
-    saveArena();
-    renderArenaBoard();
+    engine.restPlayer(playerIdx, shieldKey);
   }
 
   // Klik op "⚡ Actions": verbruikt één actie (teller -1).
@@ -2541,17 +2785,7 @@
 
   function spendAction(playerIdx){
     if (mpDispatchCommand("spendAction", [playerIdx])) return;
-    const p = arena.players[playerIdx];
-    if ((p.counters.actions || 0) <= 0) return;
-    // Via de gedeelde spendResources (game-mechanics.js): teller -1 en Slumber-tik, zoals casten en payCosts.
-    const { tickedCount, readiedCount, readied, ticked } = spendResources(p, 0, 1, engine.holdCanReady);
-    logAction(`⚡ ${p.name} gebruikt een actie` + (tickedCount || readiedCount ? ` (${tickedCount} tijdteller(s) verwerkt, ${readiedCount} kaart(en) ready)` : ""), "action");
-    // Fase D: OnReady voor kaarten die door deze Slumber-tik ready werden.
-    reactiveBlock(() => emitReadiedEvents(playerIdx, readied, ticked));
-    // Hiaat 3: OnActionTaken (een actie via de knop Actions).
-    engine.fireActionsTaken(playerIdx, 1);
-    saveArena();
-    renderArenaBoard();
+    engine.spendAction(playerIdx);
   }
 
   function shuffleZoneIntoDeck(playerIdx, zone){
@@ -3030,6 +3264,7 @@
   // settings), niet per speler. ----
   let arenaSettingsMenuOpenFor = null; // null | 0 | 1
   let arenaSettingsScrollTop = 0; // scrollpositie van het tandwiel-menu, bewaard over her-renders
+  let arenaSettingsAdvancedOpen = false; // ROADMAP 1.4: blok "Geavanceerd" open/dicht, bewaard over her-renders
 
   function toggleArenaSettingsMenu(playerIdx){
     arenaSettingsMenuOpenFor = (arenaSettingsMenuOpenFor === playerIdx) ? null : playerIdx;
@@ -3042,7 +3277,13 @@
     const s = arena.settings;
     return `
       <div class="player-settings-popover" id="arena-settings-popover">
-        <div class="settings-title">Test-instellingen (hele match)</div>
+        <div class="settings-title">Regels (hele match)</div>
+        <div class="rule-profile-row" role="radiogroup" aria-label="Regelprofiel">
+          ${["full", "manual"].map(k => `<button type="button" class="btn rule-profile-btn${arenaRuleProfile(s) === k ? " primary" : ""}" data-profile="${k}" role="radio" aria-checked="${arenaRuleProfile(s) === k}">${RULE_PROFILES[k].label}</button>`).join("")}
+        </div>
+        <div class="settings-hint">${arenaRuleProfile(s) === "full" ? "Alle regels en effecten lopen automatisch." : arenaRuleProfile(s) === "manual" ? "Je doet alles zelf: kosten, schade, effecten. Enkel de beurtstructuur en de Resolve-knoppen blijven." : "Aangepast: je hebt zelf instellingen gewijzigd (zie Geavanceerd)."}</div>
+        <details class="settings-advanced"${arenaSettingsAdvancedOpen ? " open" : ""}>
+        <summary>Geavanceerd (${Object.keys(RULE_PROFILES.full.settings).filter(k => s[k] === false || (s[k] === undefined && k !== "staticEffects")).length} van ${Object.keys(RULE_PROFILES.full.settings).length} uit)</summary>
         <label><input type="checkbox" id="setting-autopay" ${s.autoPayCost ? "checked" : ""}> Punt 3 — kost automatisch betalen bij casten (Actions/Spite aftrekken)</label>
         <label><input type="checkbox" id="setting-legality" ${s.enforceCastLegality ? "checked" : ""}> Punt 4 — legaliteit afdwingen (genoeg Actions/Spite, juiste beurt/priority)</label>
         <label><input type="checkbox" id="setting-resolve" ${s.resolveEnabled ? "checked" : ""}> Resolve-knoppen op de stack toestaan</label>
@@ -3065,6 +3306,7 @@
         <label><input type="checkbox" id="setting-inflicteffects" ${s.inflictEffects ? "checked" : ""}> Inflict-effecten — de actie Inflict (Burden in de discard van het slachtoffer, via de stack) automatisch uitvoeren</label>
         <label><input type="checkbox" id="setting-staticeffects" ${s.staticEffects !== false ? "checked" : ""}> Statics — passieve effecten van kaarten in play (stat- en hand-limiet-bonussen, extra/minder Actions na rust, onthulde hand); uit = basiswaarden</label>
         <div class="settings-hint">Uit = die controle/knop staat helemaal stil — handig om heel gericht één ding tegelijk te testen. De face-down instelling geldt enkel in netwerkmodus (verbonden met een tegenstander); in solo-test zie je sowieso altijd beide handen.</div>
+        </details>
       </div>
     `;
   }
@@ -3290,6 +3532,16 @@
           }
           settingsPopoverEl.scrollTop = arenaSettingsScrollTop;
         });
+        // ROADMAP 1.4: regelprofielen en het uitklapbare blok "Geavanceerd".
+        settingsPopoverEl.querySelectorAll(".rule-profile-btn").forEach(btn => btn.addEventListener("click", () => {
+          ensureArenaSettings();
+          applyArenaRuleProfile(arena.settings, btn.dataset.profile);
+          logAction(`⚙️ Regelprofiel: ${RULE_PROFILES[btn.dataset.profile].label}`, "settings");
+          saveArena();
+          renderArenaBoard();
+        }));
+        const advEl = settingsPopoverEl.querySelector(".settings-advanced");
+        if (advEl) advEl.addEventListener("toggle", () => { arenaSettingsAdvancedOpen = advEl.open; });
         settingsPopoverEl.querySelector("#setting-autopay").addEventListener("change", (e) => {
           ensureArenaSettings();
           arena.settings.autoPayCost = e.target.checked;
@@ -3481,6 +3733,10 @@
     renderArenaNoticeOverlay();
     renderStackArrows();
     scheduleStackArrows();
+    // ROADMAP 2.3: een open statistiekenvenster (tabblad "Deze partij") volgt de partij live.
+    if (arenaStatsOverlay.isOpen() && statsView.tab === "match") arenaStatsOverlay.render();
+    // ROADMAP 2.2: na elke hertekening kijken of de bot (speler 2) iets moet doen.
+    scheduleBotTick();
   }
 
   // Damage-entry op de stack (geen kaart): kop, bron → doelwit, X-stepper en de
@@ -3496,10 +3752,14 @@
     const target = arena.players[entry.targetIdx];
     const caster = arena.players[entry.casterIdx];
     const targetName = target ? target.name : "?";
-    const sourceTxt = (entry.sourceLabel || (caster ? caster.name : "?")) + " → " + targetName;
+    // Fase 1.2: Flying-aanval op een kaart — toon de kaart als doelwit, geen schild/banish.
+    const tRef = entry.targetCardRef || null;
+    const tInst = tRef && Array.isArray(target && target[tRef.zone]) ? target[tRef.zone].find(x => x.instanceId === tRef.instanceId) : null;
+    const tCard = tInst ? findCard(tInst.cardId) : null;
+    const sourceTxt = (entry.sourceLabel || (caster ? caster.name : "?")) + " → " + (tRef ? `"${tCard ? (tCard.name || "(naamloos)") : "?"}" van ${targetName}` : targetName);
     const amount = Math.max(0, parseInt(entry.amount, 10) || 0);
     // Schild-specificatie (2026-12-05): toon vooraf hoeveel het schild opvangt.
-    const shieldOn = !!(arena.settings && arena.settings.shieldEffects);
+    const shieldOn = !tRef && !!(arena.settings && arena.settings.shieldEffects);
     const shieldKey = { body: "bodyShield", mind: "mindShield", soul: "soulShield" }[type];
     const shieldNow = (shieldOn && target && target.counters && shieldKey) ? Math.max(0, parseInt(target.counters[shieldKey], 10) || 0) : 0;
     const absorbs = Math.min(shieldNow, amount);
@@ -3518,7 +3778,12 @@
       </div>
       ${(entry.baseAmount !== undefined && entry.baseAmount !== amount) ? `<div class="stack-damage-orig">oorspronkelijk ${escapeHtml(String(entry.baseAmount))}</div>` : ""}
       ${absorbs > 0 ? `<div class="stack-damage-orig">🛡️ schild vangt ${absorbs} op, ${amount - absorbs} banisht</div>` : ""}
+      ${entry.noBlock ? `<div class="stack-damage-orig" title="Stampede: offeren van kaarten uit spel vermindert deze schade niet (schild en prevent werken wel)">🐃 Stampede — offeren helpt niet</div>` : ""}
     `;
+    if (entry.noBlock && entry.baseAmount !== undefined && amount <= entry.baseAmount){
+      box.querySelector(".c-minus").disabled = true;
+      box.querySelector(".c-value").min = String(entry.baseAmount);
+    }
     box.querySelector(".c-minus").addEventListener("click", () => setStackDamageAmount(entry.instanceId, amount - 1));
     box.querySelector(".c-plus").addEventListener("click", () => setStackDamageAmount(entry.instanceId, amount + 1));
     box.querySelector(".c-value").addEventListener("change", (e) => setStackDamageAmount(entry.instanceId, e.target.value));
@@ -3530,17 +3795,18 @@
     btn.type = "button";
     btn.className = "btn primary stack-resolve-btn stack-damage-take-btn";
     btn.disabled = !isTop || !resolveOn || !isTarget;
-    btn.textContent = isTarget ? `Take ${amount} ${label} damage` : `Wacht op ${targetName}`;
+    btn.textContent = isTarget ? (tRef ? `Take ${amount} ${label} on card` : `Take ${amount} ${label} damage`) : `Wacht op ${targetName}`;
     btn.title = !resolveOn ? "Resolve-knoppen staan uit (tandwiel-menu)"
       : !isTop ? "Wacht op de kaart(en) erboven"
       : !isTarget ? `Enkel ${targetName} kan deze schade nemen`
+      : tRef ? `De kaart krijgt ${amount} schadetellers`
       : `Banisht ${amount} kaart(en): ${DAMAGE_TYPE_ZONE_TEXT[type] || "?"}`;
     btn.addEventListener("click", () => takeStackDamage(entry.instanceId));
     box.appendChild(btn);
 
     const hint = document.createElement("div");
     hint.className = "stack-damage-hint";
-    hint.textContent = `Banisht: ${DAMAGE_TYPE_ZONE_TEXT[type] || "?"}`;
+    hint.textContent = tRef ? "Schadetellers op de kaart (geen schild, geen banish)" : `Banisht: ${DAMAGE_TYPE_ZONE_TEXT[type] || "?"}`;
     box.appendChild(hint);
 
     wrap.appendChild(box);
@@ -3560,7 +3826,11 @@
     const target = arena.players[entry.targetIdx];
     const caster = arena.players[entry.casterIdx];
     const targetName = target ? target.name : "?";
-    const sourceTxt = (entry.sourceLabel || (caster ? caster.name : "?")) + " → " + targetName;
+    // Fase 1.2: Flying-aanval op een kaart — toon de kaart als doelwit, geen schild/banish.
+    const tRef = entry.targetCardRef || null;
+    const tInst = tRef && Array.isArray(target && target[tRef.zone]) ? target[tRef.zone].find(x => x.instanceId === tRef.instanceId) : null;
+    const tCard = tInst ? findCard(tInst.cardId) : null;
+    const sourceTxt = (entry.sourceLabel || (caster ? caster.name : "?")) + " → " + (tRef ? `"${tCard ? (tCard.name || "(naamloos)") : "?"}" van ${targetName}` : targetName);
     const amount = Math.max(0, parseInt(entry.amount, 10) || 0);
 
     const box = document.createElement("div");
@@ -4179,6 +4449,10 @@
     if (connectBtn) connectBtn.style.display = showConnect ? "inline-block" : "none";
     if (disconnectSetupBtn) disconnectSetupBtn.style.display = showConnect ? "none" : "inline-block";
     if (disconnectBoardBtn) disconnectBoardBtn.style.display = showConnect ? "none" : "inline-block";
+    // Fase 1.5 (2026-12-06): wie midden in een netwerkpartij de pagina herlaadt, staat op het bord zonder verbinding en
+    // had geen knop om terug te verbinden (de verbindknop staat enkel in de setup). Toon dan "Verbind opnieuw".
+    const reconnectBoardBtn = document.getElementById("mp-btn-reconnect-board");
+    if (reconnectBoardBtn) reconnectBoardBtn.style.display = (showConnect && !soloMode && arena && arena.roomCode) ? "inline-block" : "none";
     const resetSetupBtn = document.getElementById("mp-btn-reset-setup");
     const resetBoardBtn = document.getElementById("mp-btn-reset-board");
     if (resetSetupBtn) resetSetupBtn.style.display = showConnect ? "none" : "inline-block";
@@ -4665,6 +4939,7 @@
     document.getElementById("mp-btn-connect-setup").addEventListener("click", mpConnect);
     document.getElementById("mp-btn-disconnect-setup").addEventListener("click", mpDisconnect);
     document.getElementById("mp-btn-disconnect-board").addEventListener("click", mpDisconnect);
+    document.getElementById("mp-btn-reconnect-board").addEventListener("click", mpConnect);
     const takeHostHandler = () => {
       if (!mpConnected || !mySeat || mpIsHost) return;
       if (!confirm("De host is weg. Zelf host worden? Jouw stand op dit scherm wordt dan de leidende stand. Komt de oorspronkelijke host terug, dan is hij de gast.")) return;
@@ -4759,6 +5034,7 @@
       collection = Array.isArray(data.collection) ? data.collection.map(normalizeCard) : [];
       refreshDecksFromStorage(true);
       loadArena();
+      mpUpdateButtons(); // fase 1.5: "Verbind opnieuw" tonen als de herstelde stand een netwerkpartij is
 
       const myNameInput = document.getElementById("my-name");
       if (myNameInput && !myNameInput.value) myNameInput.value = driveUsernameCache || "Speler 1";

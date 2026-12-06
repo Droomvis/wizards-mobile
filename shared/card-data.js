@@ -90,6 +90,10 @@ const TRIGGER_LIST = [
   // OnStatusGained: een schild zakt van >0 naar 0 (Vulnerable/Confused/Forlorn). Wie: effect-veld eventBy; welk
   // type (schade/status): effect-veld eventType. Zie Hiaat3-specificatie (speler-gebeurtenissen).txt.
   "OnPlayerDamaged", "OnActionTaken", "OnCardDrawn", "OnStatusGained",
+  // OnWouldBeDamaged (fase 1.2, auteur 2026-12-06): een Wizard ZOU schade nemen (van de stack), vlak voor schild en banish.
+  // Met replacesDamage: true vervangt het effect de hele schade (Insomnia: "whenever you would be dealt Mind damage, seek
+  // an Anxiety"); zonder vuurt het enkel (Cloak of Flame: "whenever this zone would be damaged, inflict a Burn").
+  "OnWouldBeDamaged",
   // OnEnterHand (Consult-specificatie C5b, 2026-11-27): de kaart zelf komt in een hand (getrokken, via Consult naar de
   // hand, of via een ReturnToHand-effect). Reactieve trigger voor DE KAART DIE HET OVERKOMT (bv. een Burden die
   // meteen schade doet als je hem trekt). Handmatig slepen vuurt niets (besluit 2).
@@ -205,6 +209,8 @@ const TARGET_LIST = [
   "opponentActiveWizard", "ownActiveWizard",
   "opponentZone",
   "allInPlay", "allOpponentInPlay", "allOwnInPlay",
+  // allInChosenZone (fase 1.2, Perigee/Quake/Enchanted Drum): elke kaart in de zone waarop je de kaart sleepte (bij OnResolve).
+  "allInChosenZone",
   "triggeringPlayer",
   // eventSource (Hiaat 8a): de bron van de gebeurtenis (Wall of Flames: "that source"). Enkel Damage bij OnPlayerDamaged.
   "eventSource",
@@ -229,7 +235,8 @@ const SEEK_TO_LABELS = { deckRandom: "willekeurig in het deck", deckTop: "boveno
 const TOKEN_ZONE_LIST = ["sameZone", "inPlayBody", "inPlayMind", "inPlaySoul"];
 const MOVE_ZONE_LIST = ["random", "inPlayBody", "inPlayMind", "inPlaySoul"];
 // Keywords als kaartveld (card.keywords): Flying (een Attack mag een kaart rechtstreeks raken), Regeneration (bij elke
-// verwijderde tijdteller 1 schade minder). Temporal is een getal (card.temporal): zoveel tijdtellers bij het in spel
+// verwijderde tijdteller 1 schade minder), Stampede (auteur 2026-12-06: de Attack-schade kan niet verminderd worden door
+// kaarten uit spel te offeren; schild en prevent werken wel). Temporal is een getal (card.temporal): zoveel tijdtellers bij het in spel
 // komen; elke actie van de eigenaar haalt er een af (zoals Slumber); op 0 gaat de kaart naar de discard.
 const KEYWORD_LIST = ["Flying", "Regeneration", "Stampede"];
 // Counter: welke entries (counterFilter). "card" = elke gecaste kaart; "IncantationOrManifestation" (Flinch); "Ability" (Also Freeze).
@@ -241,8 +248,8 @@ const UNTYPED_DAMAGE = "untyped";
 // Doelwitten die de engine uitsplitst in een effect per doelwit (zie expandMultiTargets in game-engine.js).
 // Acties zonder waarde die later (big bang) bijkomen; aangevuld waar die acties gedefinieerd worden.
 const NO_VALUE_ACTIONS_EXTRA = [];
-const MULTI_TARGET_LIST = ["eachWizard", "nemesis", "allInPlay", "allOpponentInPlay", "allOwnInPlay"];
-const MASS_CARD_TARGET_LIST = ["allInPlay", "allOpponentInPlay", "allOwnInPlay"];
+const MULTI_TARGET_LIST = ["eachWizard", "nemesis", "allInPlay", "allOpponentInPlay", "allOwnInPlay", "allInChosenZone"];
+const MASS_CARD_TARGET_LIST = ["allInPlay", "allOpponentInPlay", "allOwnInPlay", "allInChosenZone"];
 // Triggers waarbij "chosen" een doelwit heeft: OnResolve (slepen bij het casten) en OnEnterPlay (een Manifestation die je
 // bij het casten op een doelwit sleept, Hiaat 6). Een ability kiest haar doelwit bij het activeren.
 const CHOSEN_TRIGGERS = ["OnResolve", "OnEnterPlay"];
@@ -306,6 +313,7 @@ const EFFECT_SUPPORT = {
     OnCardPlayed: ["Damage", "Inflict", "Draw", "GainAction", "GainSpite", "ModifyShield", "Exhaust", "Ready", "AddCounter", "RemoveCounter", "ReturnToHand", "Banish"],
     // Speler-gebeurtenissen (Hiaat 3): zelfde acties als OnCardPlayed.
     OnPlayerDamaged: ["Damage", "Inflict", "Draw", "GainAction", "GainSpite", "ModifyShield", "Exhaust", "Ready", "AddCounter", "RemoveCounter", "ReturnToHand", "Banish"],
+    OnWouldBeDamaged: ["Damage", "Inflict", "Draw", "GainAction", "GainSpite", "ModifyShield", "Exhaust", "Ready", "AddCounter", "RemoveCounter", "ReturnToHand", "Banish"],
     OnActionTaken: ["Damage", "Inflict", "Draw", "GainAction", "GainSpite", "ModifyShield", "Exhaust", "Ready", "AddCounter", "RemoveCounter", "ReturnToHand", "Banish"],
     OnCardDrawn: ["Damage", "Inflict", "Draw", "GainAction", "GainSpite", "ModifyShield", "Exhaust", "Ready", "AddCounter", "RemoveCounter", "ReturnToHand", "Banish"],
     OnStatusGained: ["Damage", "Inflict", "Draw", "GainAction", "GainSpite", "ModifyShield", "Exhaust", "Ready", "AddCounter", "RemoveCounter", "ReturnToHand", "Banish"]
@@ -323,6 +331,7 @@ const EFFECT_SUPPORT = {
     OnEnterHand: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard", "opponentZone"],
     OnCardPlayed: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard", "opponentZone"],
     OnPlayerDamaged: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard", "opponentZone"],
+    OnWouldBeDamaged: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard", "opponentZone"],
     OnActionTaken: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard", "opponentZone"],
     OnCardDrawn: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard", "opponentZone"],
     OnStatusGained: ["controller", "ownActiveWizard", "opponent", "opponentActiveWizard", "opponentZone"]
@@ -344,6 +353,7 @@ const EFFECT_SUPPORT = {
     OnOpponentRest: ["triggeringPlayer", "controller", "opponent"],
     OnCardPlayed: ["triggeringPlayer", "controller", "opponent"],
     OnPlayerDamaged: ["triggeringPlayer", "controller", "opponent"],
+    OnWouldBeDamaged: ["triggeringPlayer", "controller", "opponent"],
     OnActionTaken: ["triggeringPlayer", "controller", "opponent"],
     OnCardDrawn: ["triggeringPlayer", "controller", "opponent"],
     OnStatusGained: ["triggeringPlayer", "controller", "opponent"]
@@ -419,8 +429,9 @@ EFFECT_SUPPORT.directActions.push("ReduceCost");
 ["damageTargets", "inflictTargets"].forEach(k => { if (EFFECT_SUPPORT[k].OnEnterPlay && !EFFECT_SUPPORT[k].OnEnterPlay.includes("chosen")) EFFECT_SUPPORT[k].OnEnterPlay.push("chosen"); });
 EFFECT_SUPPORT.consultTargets.push("chosen", "eachWizard", "nemesis");
 EFFECT_SUPPORT.directTargets.push("eachWizard", "nemesis");
-EFFECT_SUPPORT.cardTargets.push("allInPlay", "allOpponentInPlay", "allOwnInPlay");
+EFFECT_SUPPORT.cardTargets.push("allInPlay", "allOpponentInPlay", "allOwnInPlay", "allInChosenZone");
 Object.keys(EFFECT_SUPPORT.damageTargets).forEach(t => EFFECT_SUPPORT.damageTargets[t].push("eachWizard", "nemesis", "allInPlay", "allOpponentInPlay", "allOwnInPlay"));
+EFFECT_SUPPORT.damageTargets.OnResolve.push("allInChosenZone"); EFFECT_SUPPORT.damageTargets.OnEnterPlay.push("allInChosenZone");
 Object.keys(EFFECT_SUPPORT.inflictTargets).forEach(t => EFFECT_SUPPORT.inflictTargets[t].push("eachWizard", "nemesis"));
 // Acties die een ability via het algemene pad kan uitvoeren (resolveAbilityEntry -> dezelfde dispatchers als OnResolve).
 EFFECT_SUPPORT.abilityGenericActions = null; // ingevuld onderaan dit bestand (na alle uitbreidingen van OnResolve)
@@ -429,9 +440,9 @@ EFFECT_SUPPORT.abilityTargets.push("chosen", "self", "eachWizard", "nemesis", "a
 EFFECT_SUPPORT.damageTargets.OnExhausted.push("eventCard");
 // Hiaat 8a: Damage bij de speler-gebeurtenissen ook op de speler van de gebeurtenis (Tinitus Wave: "it takes 2 Mind
 // damage"); bij OnPlayerDamaged ook op de bron van de schade (Wall of Flames).
-["OnPlayerDamaged", "OnActionTaken", "OnCardDrawn", "OnStatusGained"].forEach(t => {
+["OnPlayerDamaged", "OnWouldBeDamaged", "OnActionTaken", "OnCardDrawn", "OnStatusGained"].forEach(t => {
   EFFECT_SUPPORT.damageTargets[t].push("triggeringPlayer");
-  if (t === "OnPlayerDamaged") EFFECT_SUPPORT.damageTargets[t].push("eventSource");
+  if (t === "OnPlayerDamaged" || t === "OnWouldBeDamaged") EFFECT_SUPPORT.damageTargets[t].push("eventSource");
 });
 
 function isTriggerImplemented(trigger){ return !!EFFECT_SUPPORT.triggers[trigger]; }
@@ -450,6 +461,7 @@ function effectTargetNote(target, eff){
   }
   if (MASS_CARD_TARGET_LIST.includes(target)){
     if (eff && eff.isAttack) return "Bij een Attack wordt target genegeerd (altijd een zone bij de tegenstander).";
+    if (target === "allInChosenZone" && eff && (eff.kind === "activated" || !CHOSEN_TRIGGERS.includes(eff.trigger))) return `Target "allInChosenZone" werkt enkel bij ${CHOSEN_TRIGGERS.join("/")} (je kiest de zone bij het casten).`;
     const onCard = eff && (EFFECT_SUPPORT.cardActions.includes(eff.action) || ["Damage", "ModifyStat", "SetStats", "PreventDamage"].includes(eff.action));
     return onCard ? "" : `Target "${target}" (kaarten in play) werkt niet voor ${eff ? eff.action : "?"}: kies een speler-doelwit.`;
   }
@@ -594,7 +606,8 @@ function effectIssues(eff){
   if (eff.targetFilter !== undefined){
     exprIssues(eff.targetFilter, "filter", exprCtx).forEach(m => issues.push("targetFilter: " + m));
     if (!EXPR_SUPPORT.targetFilter) issues.push("targetFilter wordt nog niet toegepast door de arena.");
-    else if (eff.target !== "chosen") issues.push("targetFilter werkt enkel bij target \"chosen\" (een kaart in play die je bij het casten kiest).");
+    // Massa-doelwitten (allInPlay ..., allInChosenZone) worden per kaart uitgesplitst naar "chosen" en gefilterd (Hiaat 6).
+    else if (eff.target !== "chosen" && !MASS_CARD_TARGET_LIST.includes(eff.target)) issues.push("targetFilter werkt enkel bij target \"chosen\" of een massa-doelwit (kaarten in play).");
   }
   return issues;
 }
@@ -610,7 +623,7 @@ const STATIC_KEYS_BY_TYPE = {
   stat: ["body", "mind", "soul"],
   limit: ["handSize", "spiteCap"],
   restActions: [],
-  rule: ["cannotRest", "cannotAct", "handRevealed", "cannotDie"],
+  rule: ["cannotRest", "cannotAct", "handRevealed", "cannotDie", "keepOnShuffle"],
   restCost: [],
   costDelta: ["spite", "action"],
   slumberBonus: [],
@@ -633,7 +646,9 @@ const STATIC_SCOPE_LIST = ["controller", "opponent", "allPlayers"];
 // Wat de arena effectief toepast (met de hand bijhouden, zoals EFFECT_SUPPORT). Fase A: stat + limit/handSize.
 // Fase B (2026-12-02): restActions (delta op de Actions na rust) en rule/handRevealed. cannotRest, cannotAct en restCost
 // zijn bewust NIET gebouwd (de kaarten worden geherformuleerd, besluiten B2-B4): ze houden hun ⚠.
-const STATIC_SUPPORT = { stat: ["body", "mind", "soul"], limit: ["handSize"], restActions: [], rule: ["handRevealed", "cannotDie"], damageDelta: [], damageConvert: [] };
+// keepOnShuffle (fase 1.2, Careful): bij het terugschudden van de discard blijft een kaart (per bron) in de discard.
+// costDelta (fase 1.2, Fase C): blijvende kostwijziging bij het casten, met optioneel filter { type, subtype, theme }.
+const STATIC_SUPPORT = { stat: ["body", "mind", "soul"], limit: ["handSize"], restActions: [], rule: ["handRevealed", "cannotDie", "keepOnShuffle"], damageDelta: [], damageConvert: [], costDelta: ["spite", "action"] };
 
 function normalizeStatic(raw){
   raw = (raw && typeof raw === "object") ? raw : {};
@@ -920,10 +935,16 @@ function describeExpr(expr, kind){
 
 function normalizeCostEntry(raw){
   raw = raw || {};
-  return {
+  const out = {
     type: COST_TYPE_LIST.includes(raw.type) ? raw.type : "ExhaustSelf",
     value: toNum(raw.value, 1)
   };
+  // Discard als kost (fase 1.2, Bellows "Discard a Burden"): optioneel een filter op type/subtype van de kaart in de hand.
+  if (out.type === "Discard" && raw.filter && typeof raw.filter === "object"){
+    const f = { type: typeof raw.filter.type === "string" ? raw.filter.type : "", subtype: typeof raw.filter.subtype === "string" ? raw.filter.subtype.trim() : "" };
+    if (f.type || f.subtype) out.filter = f;
+  }
+  return out;
 }
 
 /* Onbekende velden op een effect blijven behouden (Expressietaal-spec, Stap 1, 2026-12-02), net zoals
@@ -939,12 +960,13 @@ const PLAYED_BY_LABELS = { any: "iemand (elke speler)", self: "jij (de eigenaar)
 // eventBy (wie, t.o.v. de eigenaar van de reagerende kaart; vroegere naam playedBy, wordt bij normaliseren omgezet) en
 // eventType (enkel OnPlayerDamaged/OnStatusGained: welk schadetype, of welke status: body = Vulnerable, mind = Confused,
 // soul = Forlorn).
-const EVENT_TRIGGERS = ["OnCardPlayed", "OnPlayerDamaged", "OnActionTaken", "OnCardDrawn", "OnStatusGained", "OnShuffle", "OnSpiteGained"];
-const EVENT_TYPED_TRIGGERS = ["OnPlayerDamaged", "OnStatusGained"];
+const EVENT_TRIGGERS = ["OnCardPlayed", "OnPlayerDamaged", "OnWouldBeDamaged", "OnActionTaken", "OnCardDrawn", "OnStatusGained", "OnShuffle", "OnSpiteGained"];
+const EVENT_TYPED_TRIGGERS = ["OnPlayerDamaged", "OnWouldBeDamaged", "OnStatusGained"];
 // "target" (Hiaat 8b): enkel met een duur: de speler waarop de kaart gecast werd (Dreamless Slumber: "target Wizard").
 const EVENT_BY_LIST = PLAYED_BY_LIST.concat(["target"]);
 const EVENT_BY_LABELS = Object.assign({}, PLAYED_BY_LABELS, { target: "het doelwit van de kaart (enkel met een duur)" });
-const EVENT_TYPE_LIST = ["any", "body", "mind", "soul"];
+// "thisZone" (fase 1.2, Cloak of Flame): het schadetype van de zone waarin de reagerende kaart ligt.
+const EVENT_TYPE_LIST = ["any", "body", "mind", "soul", "thisZone"];
 // Duur (Hiaat 8a, 2026-12-05): een gebeurtenis-effect op een Incantation of Hex dat na het resolven BLIJFT werken tot
 // een moment ("Until your next turn, whenever ..."). "" = geen duur (gewoon effect).
 // Hiaat 8b: "nextTime" = eenmalig ("the next time ..."): verdwijnt nadat het een keer gevuurd heeft, zonder tijdslimiet.
@@ -970,18 +992,19 @@ const PREVENT_TYPE_LABELS = { any: "elk type", body: "Body", mind: "Mind", soul:
 const EVENT_DAMAGE_TYPE = "event";
 // Label van het "wie"-veld in de cardbuilder, per trigger.
 function eventByLabelFor(trigger){
-  return ({ OnCardPlayed: "Gespeeld door", OnPlayerDamaged: "Schade genomen door", OnActionTaken: "Actie genomen door",
+  return ({ OnCardPlayed: "Gespeeld door", OnPlayerDamaged: "Schade genomen door", OnWouldBeDamaged: "Schade (zou) genomen door", OnActionTaken: "Actie genomen door",
     OnCardDrawn: "Getrokken door", OnStatusGained: "Status gekregen door" })[trigger] || "Door wie";
 }
 const EVENT_TYPE_LABELS = {
-  OnPlayerDamaged: { any: "elk schadetype", body: "Body-schade", mind: "Mind-schade", soul: "Soul-schade" },
-  OnStatusGained: { any: "Vulnerable, Confused of Forlorn", body: "Vulnerable (Body-schild 0)", mind: "Confused (Mind-schild 0)", soul: "Forlorn (Soul-schild 0)" }
+  OnPlayerDamaged: { any: "elk schadetype", body: "Body-schade", mind: "Mind-schade", soul: "Soul-schade", thisZone: "schade van het type van deze zone" },
+  OnWouldBeDamaged: { any: "elk schadetype", body: "Body-schade", mind: "Mind-schade", soul: "Soul-schade", thisZone: "schade van het type van deze zone" },
+  OnStatusGained: { any: "Vulnerable, Confused of Forlorn", body: "Vulnerable (Body-schild 0)", mind: "Confused (Mind-schild 0)", soul: "Forlorn (Soul-schild 0)", thisZone: "status van het type van deze zone" }
 };
 
 const EFFECT_KNOWN_KEYS = new Set([
   "id", "kind", "trigger", "action", "counterColor", "damageType", "target", "burdenId", "value",
   "isAttack", "condition", "costs", "cost",
-  "valueExpr", "whenExpr", "targetFilter", "playedBy", "eventBy", "eventType", "duration", "preventFrom", "preventType", "preventAll", "reduceCost", "reduceFilter", "setStats", "holdWhile", "loseEffects",
+  "valueExpr", "whenExpr", "targetFilter", "playedBy", "eventBy", "eventType", "replacesDamage", "unlessPaySpite", "onlyIfHasCounter", "duration", "preventFrom", "preventType", "preventAll", "reduceCost", "reduceFilter", "setStats", "holdWhile", "loseEffects",
   "consultZone", "consultFrom", "consultAll", "consultPickMin", "consultPickMax", "consultAction", "consultRest", "consultFilter", "consultChooser"
 ]);
 function extraEffectFields(raw){
@@ -1077,6 +1100,12 @@ function normalizeEffect(raw){
       preventType: PREVENT_TYPE_LIST.includes(raw.preventType) ? raw.preventType : "any", preventAll: raw.preventAll === true } : {}),
     // eventType (Hiaat 3): enkel bij OnPlayerDamaged/OnStatusGained; standaard "any".
     ...((kind === "trigger" && EVENT_TYPED_TRIGGERS.includes(raw.trigger)) ? { eventType: EVENT_TYPE_LIST.includes(raw.eventType) ? raw.eventType : "any" } : {}),
+    // onlyIfHasCounter (fase 1.2, Perigee "cards that have Time Counters"): enkel bij AddCounter — enkel kaarten die al zo'n teller hebben.
+    ...((raw.action === "AddCounter" && raw.onlyIfHasCounter === true) ? { onlyIfHasCounter: true } : {}),
+    // unlessPaySpite (fase 1.2, Wild Horse): enkel bij Sacrifice — "pay N Spite or sacrifice".
+    ...((raw.action === "Sacrifice" && toNum(raw.unlessPaySpite, 0) > 0) ? { unlessPaySpite: toNum(raw.unlessPaySpite, 0) } : {}),
+    // replacesDamage (fase 1.2): enkel bij OnWouldBeDamaged — de schade wordt vervangen door dit effect.
+    ...((kind === "trigger" && raw.trigger === "OnWouldBeDamaged" && raw.replacesDamage === true) ? { replacesDamage: true } : {}),
     // Onbekende velden blijven behouden (zie extraEffectFields hierboven).
     ...extraEffectFields(raw)
   };
@@ -1297,7 +1326,7 @@ EFFECT_SUPPORT.abilityTargets.push("stackTop");
   cardNew.forEach(a => { EFFECT_SUPPORT.cardActions.push(a); if (!EFFECT_SUPPORT.abilityActions.includes(a)) EFFECT_SUPPORT.abilityActions.push(a); NO_VALUE_ACTIONS_EXTRA.push(a); });
   playerNew.forEach(a => { EFFECT_SUPPORT.directActions.push(a); if (!EFFECT_SUPPORT.abilityActions.includes(a)) EFFECT_SUPPORT.abilityActions.push(a); });
   NO_VALUE_ACTIONS_EXTRA.push("ShuffleDeck");
-  EFFECT_SUPPORT.costs.push("SacrificeSelf");
+  EFFECT_SUPPORT.costs.push("SacrificeSelf", "Discard"); // Discard als kost: fase 1.2 (Bellows)
 })();
 
 /* -------------------------------------------------------------------------

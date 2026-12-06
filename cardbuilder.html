@@ -1311,6 +1311,9 @@
           ${COST_TYPE_LIST.map(t => `<option value="${t}"${cost.type === t ? " selected" : ""}>${COST_TYPE_LABELS[t] || t}</option>`).join("")}
         </select>
         <input type="number" class="cost-value" min="1" step="1" value="${cost.value || 1}" style="${COST_TYPE_HAS_VALUE[cost.type] ? "" : "visibility:hidden;"}">
+        <select class="cost-filter-type" title="Discard als kost: welk kaarttype uit de hand (fase 1.2)" style="${cost.type === "Discard" ? "" : "display:none;"}">
+          ${["", ...TYPE_LIST.filter(t => t !== "Wizard")].map(t => `<option value="${t}"${((cost.filter && cost.filter.type) || "") === t ? " selected" : ""}>${t ? t : "elke kaart"}</option>`).join("")}
+        </select>
         <button type="button" class="btn-remove-cost">Verwijder</button>
       </div>
     `;
@@ -1732,7 +1735,8 @@
       if (eff.kind === "activated"){
         eff.costs = Array.from(row.querySelectorAll(".ef-costs-list .cost-row")).map(costRow => normalizeCostEntry({
           type: costRow.querySelector(".cost-type").value,
-          value: toNum(costRow.querySelector(".cost-value").value, 1)
+          value: toNum(costRow.querySelector(".cost-value").value, 1),
+          filter: costRow.querySelector(".cost-filter-type") ? { type: costRow.querySelector(".cost-filter-type").value } : null
         }));
       } else {
         eff.costs = [];
@@ -1833,6 +1837,11 @@
         <div class="field st-convert-only" style="${s.type === "damageConvert" ? "" : "display:none;"}"><label>Van type</label><select class="st-fromtype">${STATIC_FROM_TYPE_LIST.map(v => `<option value="${v}"${(s.fromType || "any") === v ? " selected" : ""}>${v}</option>`).join("")}</select></div>
         <div class="field st-convert-only" style="${s.type === "damageConvert" ? "" : "display:none;"}"><label>Naar type</label><select class="st-totype"><option value="">— kies —</option>${DAMAGE_TYPE_LIST.map(v => `<option value="${v}"${s.toType === v ? " selected" : ""}>${v}</option>`).join("")}</select></div>
       </div>
+      <div class="effect-fields st-cost-fields" style="${s.type === "costDelta" ? "" : "display:none;"}">
+        <div class="field"><label>Enkel kaarttype</label><select class="st-f-type">${["", "Spell", ...TYPE_LIST.filter(t => t !== "Wizard")].map(v => `<option value="${v}"${((s.filter && s.filter.type) || "") === v ? " selected" : ""}>${v || "— elk —"}</option>`).join("")}</select></div>
+        <div class="field"><label>Enkel subtype</label><input type="text" class="st-f-sub" value="${escapeHtml((s.filter && s.filter.subtype) || "")}" placeholder="bv. Minion"></div>
+        <div class="field"><label>Enkel thema</label><select class="st-f-theme">${["", ...Object.keys(THEME_COLOR_VAR)].map(v => `<option value="${v}"${((s.filter && s.filter.theme) || "") === v ? " selected" : ""}>${v || "— elk —"}</option>`).join("")}</select></div>
+      </div>
       <div class="field"><label>Modus (optioneel, bv. "Lizard")</label><input type="text" class="st-mode" value="${escapeHtml(s.mode || "")}" placeholder="leeg = altijd"></div>
       <div class="field">
         <label>⚠ Conditie (vrije tekst — zolang er een conditie staat wordt de static NIET toegepast)</label>
@@ -1855,7 +1864,7 @@
       renderPreview();
       autosave();
     });
-    // Voorwaarde als expressie (whenExpr, Expressietaal-spec Stap 4); de arena past ze nog niet toe (Stap 6): de static blijft dan uit.
+    // Voorwaarde als expressie (whenExpr, Expressietaal-spec Stap 4/6, B7): de static geldt enkel zolang ze waar is.
     const liveStatic = () => { const c = findCard(currentId); return (c && (c.statics || []).find(x => x.id === s.id)) || s; };
     row.querySelector(".st-expr-host").appendChild(buildExprBlock({
       label: "Voorwaarde (whenExpr) — de static geldt enkel als dit waar is", kind: "cond", addLabel: "+ Voorwaarde",
@@ -1911,6 +1920,11 @@
         s.dealtBy = q(".st-dealtby").value; s.to = q(".st-to").value; s.damageType = q(".st-dmgtype").value; s.sourceKind = q(".st-srckind").value;
         if (s.type === "damageConvert"){ s.fromType = q(".st-fromtype").value; s.toType = q(".st-totype").value; } else { delete s.fromType; delete s.toType; }
       } else { ["dealtBy", "to", "damageType", "sourceKind", "fromType", "toType"].forEach(k => delete s[k]); }
+      // Fase 1.2: costDelta-filter (type/subtype/thema).
+      if (s.type === "costDelta"){
+        const f = { type: row.querySelector(".st-f-type").value, subtype: row.querySelector(".st-f-sub").value.trim(), theme: row.querySelector(".st-f-theme").value };
+        if (f.type || f.subtype || f.theme) s.filter = f; else delete s.filter;
+      }
       const md = row.querySelector(".st-mode").value.trim();
       if (md) s.mode = md; else delete s.mode;
     });
