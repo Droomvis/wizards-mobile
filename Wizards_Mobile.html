@@ -18,6 +18,7 @@
 
 <link rel="stylesheet" href="shared/login-overlay.css">
 <link rel="stylesheet" href="shared/card-render.css">
+<link rel="stylesheet" href="shared/card-editor.css">
 <link rel="stylesheet" href="shared/hat-avatar.css">
 <style>
   :root{
@@ -301,30 +302,8 @@
 
   #meta-info{ font-size:11.5px; color: var(--ink-dim); text-align:center; margin-top:10px; line-height:1.5; }
 
-  .effect-row{ background: var(--bg); border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:10px; }
-  .effect-row-head{ display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
-  .effect-row-head .effect-index{ font-size:11px; text-transform:uppercase; letter-spacing:0.6px; color: var(--gold); }
-  .effect-row-head button{ background:none; border:1px solid var(--border); color: var(--ink-dim); cursor:pointer; font-size:11.5px; padding:5px 10px; border-radius:6px; }
-  .effect-fields{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; }
-  .effect-fields .field{ margin-bottom:0; }
-  .effect-row [hidden]{ display:none !important; }
-  .effect-issues{ margin-bottom:10px; font-size:12.5px; line-height:1.4; color:#e0a040; }
-  .effect-note{ margin-bottom:10px; font-size:12.5px; line-height:1.4; color: var(--ink-dim); }
-  .effect-fields select, .effect-fields input{ font-size:14px; padding:10px; min-height:42px; }
+  /* Effecten-editor: shared/card-editor.css (ROADMAP 3.6, zelfde editor als de Kaartbuilder; .ce-touch = tikmaten) */
   .automation-hint{ font-size:12px; color: var(--ink-dim); margin-bottom:12px; line-height:1.5; }
-
-  /* Effecten: kosten-lijst (activated abilities) — zelfde model als cardbuilder.html,
-     mobiele tap-maten (min-height ~40-44px). */
-  .effect-costs-block{ display:flex; flex-direction:column; gap:10px; padding-top:10px; border-top:1px solid var(--border-soft); margin-top:2px; }
-  .effect-costs-block .costs-label{ font-size:11px; text-transform:uppercase; letter-spacing:0.6px; color: var(--ink-dim); }
-  .cost-row{ display:flex; align-items:center; gap:8px; }
-  .cost-row select.cost-type{ flex:1; min-width:0; background: var(--panel); border:1px solid var(--border); color: var(--ink-light); padding:10px 8px; border-radius:6px; font-size:13.5px; min-height:42px; }
-  .cost-row input.cost-value{ width:60px; flex-shrink:0; background: var(--panel); border:1px solid var(--border); color: var(--ink-light); padding:8px; border-radius:6px; text-align:center; min-height:42px; font-size:14px; }
-  .cost-row button.btn-remove-cost{ background:none; border:1px solid var(--border); color: var(--ink-dim); cursor:pointer; font-size:12px; padding:8px 10px; border-radius:6px; min-height:42px; flex-shrink:0; }
-  .btn-add-cost{ align-self:flex-start; background:none; border:1px solid var(--border); color: var(--ink-muted); cursor:pointer; font-size:12.5px; padding:9px 13px; border-radius:6px; min-height:42px; }
-  .cost-empty-hint{ font-size:11.5px; color: var(--ink-dim); font-style:italic; }
-  .ef-is-attack-label{ font-size:12px; color: var(--ink-dim); display:flex; align-items:center; gap:9px; margin-top:2px; min-height:40px; }
-  .ef-is-attack-label input[type=checkbox]{ width:19px; height:19px; accent-color: var(--gold); flex-shrink:0; }
 
   /* editor sticky action bar */
   #editor-actionbar{
@@ -395,7 +374,7 @@
   }
 </style>
 </head>
-<body>
+<body class="ce-touch">
 
 <div id="login-overlay">
   <div class="login-card">
@@ -679,6 +658,11 @@
                 <div id="effects-list"></div>
                 <button type="button" class="btn small block" id="btn-add-effect">+ Effect toevoegen</button>
               </div>
+              <div class="field">
+                <label>Passieve effecten</label>
+                <div id="statics-list"></div>
+                <button type="button" class="btn small block" id="btn-add-static">+ Passief effect toevoegen</button>
+              </div>
             </div>
           </div>
 
@@ -818,6 +802,7 @@
 
 <script src="shared/card-data.js"></script>
 <script src="shared/card-render.js"></script>
+<script src="shared/card-editor.js"></script>
 <script src="shared/card-filters.js"></script>
 <script src="shared/hat-avatar.js"></script>
 <script src="shared/drive-auth.js"></script>
@@ -1120,6 +1105,7 @@
     populateTagSuggestionsLocal();
     renderSubtypeGroup(card);
     renderEffectsList(card);
+    renderStaticsList(card);
     renderEditorPreview(card);
 
     const metaEl = $("meta-info");
@@ -1164,6 +1150,7 @@
     card.draftLegal = $("f-draftLegal").checked;
     card.subtypes = Array.from(document.querySelectorAll('#group-subtypes input[type=checkbox]:checked')).map(cb => cb.value);
     syncEffectsFromForm(card);
+    syncStaticsFromForm(card);
 
     if (!card.firstCreated) card.firstCreated = Date.now();
     card.lastUpdated = Date.now();
@@ -1239,148 +1226,19 @@
     });
   }
 
-  function renderEffectsList(card){
-    const wrap = $("effects-list");
-    wrap.innerHTML = "";
-    (card.effects || []).forEach((eff, idx) => wrap.appendChild(buildEffectRowEl(eff, idx)));
-  }
-
-  function buildEffectRowEl(eff, idx){
-    const row = document.createElement("div");
-    row.className = "effect-row";
-    row.dataset.effectId = eff.id;
-    row.innerHTML = `
-      <div class="effect-row-head">
-        <span class="effect-index">Effect ${idx + 1}</span>
-        <button type="button" class="btn-remove-effect">Verwijder</button>
-      </div>
-      <div class="effect-fields">
-        <div class="field ef-trigger-field">
-          <label>Trigger</label>
-          <select class="ef-trigger">
-            <option value="">— geen —</option>
-            ${TRIGGER_LIST.map(t => `<option value="${t}"${eff.trigger === t ? " selected" : ""}>${t}</option>`).join("")}
-          </select>
-        </div>
-        <div class="field">
-          <label>Actie</label>
-          <select class="ef-action">
-            <option value="">— geen —</option>
-            ${ACTION_LIST.map(a => `<option value="${a}"${eff.action === a ? " selected" : ""}>${a}</option>`).join("")}
-          </select>
-        </div>
-        <div class="field">
-          <label>Target</label>
-          <select class="ef-target">
-            ${TARGET_LIST.map(t => `<option value="${t}"${eff.target === t ? " selected" : ""}>${t}</option>`).join("")}
-          </select>
-        </div>
-        <div class="field">
-          <label class="ef-value-label">Waarde</label>
-          <input type="number" class="ef-value" value="${eff.value || 0}" step="1" inputmode="numeric">
-        </div>
-        <div class="field ef-dt-field" hidden>
-          <label class="ef-dt-label">Schadetype</label>
-          <select class="ef-damagetype">
-            <option value="">— kies —</option>
-            ${DAMAGE_TYPE_LIST.map(t => `<option value="${t}"${eff.damageType === t ? " selected" : ""}>${t.charAt(0).toUpperCase() + t.slice(1)}</option>`).join("")}
-          </select>
-        </div>
-        <div class="field ef-cc-field" hidden>
-          <label>Tellerkleur</label>
-          <select class="ef-countercolor">
-            <option value="">— kies —</option>
-            ${COUNTER_COLOR_LIST.map(c => `<option value="${c}"${eff.counterColor === c ? " selected" : ""}>${c === "white" ? "Wit (Time)" : "Zwart (damage)"}</option>`).join("")}
-          </select>
-        </div>
-        <div class="field ef-burden-field" hidden>
-          <label>Burden</label>
-          <select class="ef-burden">${burdenOptionsHtml(eff.burdenId)}</select>
-        </div>
-      </div>
-      <div class="field">
-        <label>Conditie (vrije tekst)</label>
-        <input type="text" class="ef-condition" value="${escapeHtml(eff.condition || "")}" placeholder="bv. bodyShield == 0">
-      </div>
-      <div class="effect-note" hidden>Activated ability: kosten, Attack en trigger bewerk je in de Kaartbuilder op de computer; hier kun je actie, target, waarde en de extra velden aanpassen.</div>
-      <div class="effect-issues" hidden></div>
-    `;
-    row.querySelector(".btn-remove-effect").addEventListener("click", () => removeEffect(eff.id));
-    refreshEffectRowUi(row, eff);
-    return row;
-  }
-
-  // Burden-keuzelijst voor de actie Inflict (de collectie, enkel kaarten van het type Burden). Een opgeslagen id dat
-  // niet meer bestaat blijft zichtbaar, zodat het niet stilletjes verdwijnt.
-  function burdenOptionsHtml(selectedId){
-    const burdens = collection.filter(c => c && c.type === "Burden").sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-    let html = `<option value="">— kies —</option>`;
-    if (selectedId && !burdens.some(b => b.id === selectedId)) html += `<option value="${escapeHtml(selectedId)}" selected>(verwijderde Burden)</option>`;
-    html += burdens.map(b => `<option value="${escapeHtml(b.id)}"${b.id === selectedId ? " selected" : ""}>${escapeHtml(b.name || "(naamloos)")}</option>`).join("");
-    return html;
-  }
-
-  // Toont/verbergt de velden die bij de gekozen actie horen (zelfde regels als cardbuilder.html) en de ⚠-lijst uit
-  // effectIssues() (shared/card-data.js, dus altijd gelijk aan de arena-ondersteuning).
-  function refreshEffectRowUi(row, eff){
-    const isAttack = eff.kind === "activated" && eff.isAttack;
-    const show = (sel, on) => { const f = row.querySelector(sel); if (f) f.hidden = !on; };
-    show(".ef-trigger-field", eff.kind !== "activated");
-    show(".ef-dt-field", (eff.action === "Damage" && !isAttack) || eff.action === "ModifyShield");
-    show(".ef-cc-field", eff.action === "AddCounter" || eff.action === "RemoveCounter");
-    show(".ef-burden-field", eff.action === "Inflict");
-    show(".effect-note", eff.kind === "activated");
-    const dtLabel = row.querySelector(".ef-dt-label");
-    if (dtLabel) dtLabel.textContent = eff.action === "ModifyShield" ? "Schildtype" : "Schadetype";
-    const vl = row.querySelector(".ef-value-label");
-    if (vl) vl.textContent = eff.action === "ModifyShield" ? "Waarde (negatief = verlagen)" : (eff.action === "Inflict" ? "Aantal" : "Waarde");
-    const issues = effectIssues(eff);
-    const el = row.querySelector(".effect-issues");
-    if (el){
-      el.hidden = issues.length === 0;
-      el.innerHTML = issues.map(i => `<div>⚠ ${escapeHtml(i)}</div>`).join("");
-    }
-  }
-
-  function addEffect(){
-    const card = findCard(currentId);
-    if (!card) return;
-    if (!card.effects) card.effects = [];
-    card.effects.push(normalizeEffect({}));
-    renderEffectsList(card);
-    autosave();
-  }
-  function removeEffect(effectId){
-    const card = findCard(currentId);
-    if (!card) return;
-    card.effects = (card.effects || []).filter(e => e.id !== effectId);
-    renderEffectsList(card);
-    autosave();
-  }
-  function syncEffectsFromForm(card){
-    if (!card || !card.effects) return;
-    document.querySelectorAll("#effects-list .effect-row").forEach(row => {
-      const id = row.dataset.effectId;
-      const eff = card.effects.find(e => e.id === id);
-      if (!eff) return;
-      eff.trigger = row.querySelector(".ef-trigger").value;
-      eff.action = row.querySelector(".ef-action").value;
-      eff.target = row.querySelector(".ef-target").value;
-      eff.value = toNum(row.querySelector(".ef-value").value, 0);
-      eff.condition = row.querySelector(".ef-condition").value;
-      eff.damageType = row.querySelector(".ef-damagetype").value;
-      eff.counterColor = row.querySelector(".ef-countercolor").value;
-      eff.burdenId = row.querySelector(".ef-burden").value;
-      // Opschonen volgens het gedeelde datamodel: velden die niet bij de actie horen worden leeg, kind/costs/isAttack
-      // van een activated ability blijven behouden. (Het oude `eff.cost`-object bestaat niet meer; costs[] staat op de
-      // desktop-Kaartbuilder.)
-      Object.assign(eff, normalizeEffect(eff));
-      refreshEffectRowUi(row, eff);
-    });
-  }
+  // Effecten-editor: shared/card-editor.js (ROADMAP 3.6), dezelfde code als de desktop-Kaartbuilder.
+  setupCardEditor({
+    getCard: () => findCard(currentId),
+    findCard: (id) => findCard(id),
+    getCollection: () => collection,
+    syncFromForm: () => syncFromForm(),
+    renderPreview: () => { renderEditorPreview(findCard(currentId)); renderCollectionList(); },
+    autosave: () => autosave()
+  });
 
   $("card-form").addEventListener("input", (e) => {
     syncFromForm();
+    cardEditorOnFormInput(e);
     if (e.target && e.target.id === "f-type"){
       toggleGroups($("f-type").value);
       const card = findCard(currentId);
@@ -1461,7 +1319,6 @@
     autosave();
   });
 
-  $("btn-add-effect").addEventListener("click", addEffect);
   $("btn-new-from-empty").addEventListener("click", newCard);
   $("btn-new-from-editor").addEventListener("click", newCard);
   $("btn-duplicate-current").addEventListener("click", () => { if (currentId) duplicateCard(currentId); });
