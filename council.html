@@ -20,29 +20,26 @@
   .btn.toggled{ border-color:#a1364a; color:#e79aaa; background:#2a1a20; }
   #drive-bar{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:9px 24px; border-bottom:1px solid var(--border); background:#191423; }
 
-  #house{ flex:1; display:grid; grid-template-columns:minmax(0,1fr) 300px; min-height:0; }
-  #main{ display:flex; flex-direction:column; min-width:0; min-height:0; }
-  #topbar{ display:flex; align-items:center; gap:14px; padding:10px 16px; border-bottom:1px solid var(--border); background:#191423; position:relative; z-index:5; }
-  #topbar .brand{ display:flex; flex-direction:column; min-width:0; }
-  #topbar h1{ font-family: var(--font-display); color: var(--gold-soft); font-size:19px; font-weight:normal; margin:0; white-space:nowrap; }
-  #cc-lobby-status{ font-size:11.5px; color: var(--ink-dim); }
-  #cc-lobby-status.ok{ color:#8fbf8a; } #cc-lobby-status.err{ color:#e79aaa; } #cc-lobby-status.busy{ color: var(--gold-soft); }
-  #chips{ flex:1; display:flex; gap:6px; flex-wrap:wrap; min-width:0; }
-  .chip{ border:1px solid var(--border-soft); background: var(--panel-2); color: var(--ink-muted); border-radius:14px; padding:5px 11px; font-size:12px; cursor:pointer; white-space:nowrap; }
-  .chip:hover, .chip:focus-visible{ border-color: var(--gold); color: var(--ink-light); }
-  .chip b{ color: var(--gold-soft); font-weight:600; margin-left:4px; }
-  .chip.mine{ border-color: var(--gold); color: var(--gold-soft); }
+  #house{ flex:1; position:relative; min-height:0; }
+  .hint{ color: var(--ink-dim); font-size:12.5px; margin:0; }
+  .btn.sm{ font-size:12px; padding:5px 9px; }
+  .hud{ position:absolute; z-index:6; }
+  .round{ width:42px; height:42px; border-radius:50%; border:1px solid var(--border); background:rgba(25,20,35,.9); color: var(--gold-soft); font-size:19px; cursor:pointer; position:relative; box-shadow:0 6px 16px rgba(0,0,0,.4); }
+  .round:hover, .round:focus-visible{ border-color: var(--gold); }
+  #hud-tl{ left:12px; top:12px; padding:5px 12px; border-radius:16px; background:rgba(21,18,28,.82); border:1px solid var(--border-soft); font-size:12px; }
+  #cc-lobby-status{ color: var(--ink-dim); } #cc-lobby-status.ok{ color:#8fbf8a; } #cc-lobby-status.err{ color:#e79aaa; } #cc-lobby-status.busy{ color: var(--gold-soft); }
+  #hud-tr{ right:12px; top:12px; display:flex; gap:8px; align-items:flex-start; }
   #gear{ position:relative; }
-  #cc-advanced-panel{ position:absolute; right:0; top:44px; z-index:20; width:290px; flex-direction:column; gap:6px; padding:12px; background: var(--panel); border:1px solid var(--border); border-radius:10px; box-shadow:0 14px 30px rgba(0,0,0,.5); }
+  #cc-advanced-panel{ position:absolute; right:0; top:50px; z-index:20; width:290px; flex-direction:column; gap:6px; padding:12px; background: var(--panel); border:1px solid var(--border); border-radius:10px; box-shadow:0 14px 30px rgba(0,0,0,.5); }
   #cc-advanced-panel label{ font-size:11px; color: var(--ink-dim); }
   #cc-advanced-panel input{ background: var(--bg); border:1px solid var(--border); color: var(--ink-light); padding:7px 9px; border-radius:5px; font-size:12px; font-family: var(--font-mono); }
-  #voicebar{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:7px 16px; border-bottom:1px solid var(--gold); background: linear-gradient(180deg,#2a2338,#221c30); font-size:13px; color: var(--gold-soft); }
-  #voicebar .sp{ flex:1; }
+  #voicebar{ position:absolute; z-index:6; top:12px; left:50%; transform:translateX(-50%); max-width:calc(100% - 300px); display:flex; align-items:center; gap:6px; flex-wrap:wrap;
+    padding:5px 6px 5px 14px; border:1px solid var(--gold); border-radius:22px; background:rgba(34,28,48,.94); box-shadow:0 8px 22px rgba(0,0,0,.45); font-size:13px; color: var(--gold-soft); }
+  #voicebar .btn{ border-radius:16px; }
   #voicebar[hidden]{ display:none; }
-  .hint{ color: var(--ink-dim); font-size:12.5px; margin:0; }
 
   /* ---------- De kaart ---------- */
-  #map{ flex:1; position:relative; min-height:420px; overflow:hidden; background:#121a14; cursor:grab; touch-action:none; outline:none; }
+  #map{ position:absolute; inset:0; overflow:hidden; background:#121a14; cursor:grab; touch-action:none; outline:none; }
   #map.dragging{ cursor:grabbing; }
   #castle{ position:absolute; inset:0; width:100%; height:100%; display:block; user-select:none; }
   #castle text{ font-family: var(--font-display); text-anchor:middle; pointer-events:none; }
@@ -62,10 +59,10 @@
   #castle .seat:focus-visible .ring{ stroke:#ffd98a; opacity:1; }
   #castle .tag rect{ fill:rgba(21,18,28,.85); } #castle .tag text{ fill:#efe6d1; font-family: var(--font-ui); }
   #castle .badge text{ fill:#fff; font-family: var(--font-ui); font-weight:bold; }
-  #zoom{ position:absolute; right:14px; bottom:14px; display:flex; flex-direction:column; gap:6px; }
+  #zoom{ left:14px; bottom:14px; display:flex; flex-direction:column; gap:6px; }
   #zoom button{ width:38px; height:38px; border-radius:8px; border:1px solid var(--border); background:rgba(30,26,41,.92); color: var(--gold-soft); font-size:19px; cursor:pointer; }
   #zoom button:hover{ border-color: var(--gold); }
-  #maphint{ position:absolute; left:14px; bottom:14px; right:70px; max-width:640px; display:flex; align-items:center; gap:8px; padding:7px 6px 7px 12px; border-radius:9px;
+  #maphint{ left:64px; bottom:14px; max-width:min(560px, calc(100% - 430px)); display:flex; align-items:center; gap:8px; padding:7px 6px 7px 12px; border-radius:9px;
     background:rgba(30,26,41,.9); border:1px solid var(--border-soft); color: var(--ink-muted); font-size:12px; }
   #maphint[hidden]{ display:none; }
   #maphint .x{ width:28px; height:28px; font-size:14px; flex:none; }
@@ -120,16 +117,24 @@
   .okbox code{ font-family: var(--font-mono); font-size:14px; background:#0f1a10; padding:2px 6px; border-radius:4px; color:#e2f5e2; }
 
 
-  /* Chat */
-  #chat{ display:flex; flex-direction:column; border-left:1px solid var(--border); background:#191423; min-height:0; }
-  #chat h3{ font-family: var(--font-display); color: var(--gold-soft); font-size:15px; font-weight:normal; margin:0; padding:16px 14px 8px; }
+  /* Chat: zwevend kader rechtsonder, inklapbaar */
+  #chat{ right:14px; bottom:14px; width:320px; height:300px; display:flex; flex-direction:column; border:1px solid var(--border); border-radius:12px;
+    background:rgba(25,20,35,.95); box-shadow:0 14px 34px rgba(0,0,0,.55); cursor:auto; }
+  #chat[hidden]{ display:none; }
+  #chat .chat-head{ display:flex; align-items:center; padding:8px 6px 4px 14px; }
+  #chat h3{ flex:1; font-family: var(--font-display); color: var(--gold-soft); font-size:14px; font-weight:normal; margin:0; }
+  #chat .x{ width:30px; height:30px; font-size:15px; }
   #chat-body{ flex:1; overflow-y:auto; padding:0 14px; font-size:12.5px; line-height:1.5; color: var(--ink-muted); }
   #chat-body .e{ margin:0 0 5px; word-break:break-word; }
   #chat-body .tm{ color: var(--ink-dim); margin-right:5px; font-size:10.5px; }
   #chat-body .s{ color: var(--gold-soft); font-weight:600; }
   #chat-body .empty{ color: var(--ink-dim); font-style:italic; }
-  #chat-form{ display:flex; gap:6px; padding:10px 14px 14px; border-top:1px solid var(--border-soft); }
-  #chat-input{ flex:1; min-width:0; font-size:13px; padding:8px 9px; border-radius:5px; background: var(--bg); border:1px solid var(--border); color: var(--ink-light); }
+  #chat-form{ display:flex; gap:6px; padding:8px 10px 10px; border-top:1px solid var(--border-soft); }
+  #chat-input{ flex:1; min-width:0; font-size:13px; padding:7px 9px; border-radius:5px; background: var(--bg); border:1px solid var(--border); color: var(--ink-light); }
+  #chat-bubble{ right:14px; bottom:14px; width:50px; height:50px; font-size:21px; }
+  #chat-bubble[hidden]{ display:none; }
+  #chat-unread{ position:absolute; top:-4px; right:-4px; min-width:19px; height:19px; padding:0 5px; border-radius:10px; background:#a1364a; color:#fff; font:bold 11px/19px var(--font-ui); }
+  #chat-unread:empty{ display:none; }
 
   /* Uitdagingen */
   #cc-context-menu{ position:fixed; z-index:60; background: var(--panel); border:1px solid var(--border); border-radius:7px; padding:4px; box-shadow:0 10px 24px rgba(0,0,0,0.45); }
@@ -197,8 +202,7 @@
   .arch-filters select, .arch-filters input{ font-size:13px; padding:7px 9px; border-radius:6px; background: var(--bg); border:1px solid var(--border); color: var(--ink-light); }
   @media (max-width: 760px){ .thread{ grid-template-columns:1fr; } .thread .obj{ position:static; } }
 
-  @media (max-width: 1000px){ #house{ grid-template-columns:1fr; grid-template-rows:minmax(0,1fr) auto; } #chat{ border-left:none; border-top:1px solid var(--border); max-height:260px; } }
-  @media (max-width: 680px){ #topbar{ flex-wrap:wrap; } #chips{ order:3; flex-basis:100%; overflow-x:auto; flex-wrap:nowrap; } #maphint{ display:none; } }
+  @media (max-width: 680px){ #voicebar{ top:60px; max-width:calc(100% - 24px); } #maphint{ display:none; } #chat{ width:calc(100% - 28px); height:230px; } }
 </style>
 </head>
 <body>
@@ -249,52 +253,53 @@
 <div id="cc-challenge-status" style="display:none;"></div>
 
 <div id="house">
-  <main id="main">
-    <header id="topbar">
-      <div class="brand"><h1>Wizard Council</h1><span id="cc-lobby-status">Verbinden met de server…</span></div>
-      <nav id="chips" aria-label="Naar een kamer"></nav>
+  <div id="map" tabindex="0" aria-label="Plattegrond van het huis. Sleep om rond te kijken, scroll of gebruik + en − om te zoomen.">
+    <svg id="castle" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"><g id="art"></g><g id="live"></g></svg>
+
+    <div id="hud-tl" class="hud"><span id="cc-lobby-status">Verbinden met de server…</span></div>
+    <div id="hud-tr" class="hud">
       <div id="raven">
-        <button type="button" id="raven-btn" title="De raaf: wat er laatst live ging" aria-expanded="false">🐦‍⬛<span id="raven-badge"></span></button>
+        <button type="button" id="raven-btn" class="round" title="De raaf: wat er laatst live ging" aria-expanded="false">🐦‍⬛<span id="raven-badge"></span></button>
         <div id="raven-panel" hidden>
           <h3 class="sec" style="margin:0 0 10px">De raaf brengt nieuws</h3>
           <ul class="scroll-list" id="raven-list-panel"></ul>
         </div>
       </div>
       <div id="gear">
-        <button type="button" class="x" id="cc-btn-advanced-toggle" title="Server-adres" aria-label="Server-adres">⚙</button>
+        <button type="button" class="round" id="cc-btn-advanced-toggle" title="Server-adres" aria-label="Server-adres">⚙</button>
         <div id="cc-advanced-panel" style="display:none;">
           <label for="cc-server-url">Server-adres (ws:// of wss://)</label>
           <input type="text" id="cc-server-url" placeholder="wss://wizards-arena.onrender.com">
           <button type="button" class="btn btn-subtle" id="cc-btn-server-apply">Toepassen &amp; herverbinden</button>
         </div>
       </div>
-    </header>
+    </div>
+
     <div id="voicebar" hidden>
-      <span id="voice-label">🎙️</span><span class="sp"></span>
-      <button type="button" class="btn sm" id="btn-locate" title="Toon mijn plaats op de kaart">🎯</button>
+      <span id="voice-label">🎙️</span>
+      <button type="button" class="btn sm" id="btn-locate" title="Toon mijn plaats op de kaart" aria-label="Toon mijn plaats op de kaart">🎯</button>
       <button type="button" class="btn sm" id="btn-mute" title="Je eigen microfoon aan/uit">🎤 Dempen</button>
       <button type="button" class="btn sm" id="btn-deafen" title="Inkomend geluid van iedereen aan/uit">🔇 Iedereen dempen</button>
       <button type="button" class="btn sm danger" id="btn-standup">Opstaan</button>
     </div>
-    <div id="map" tabindex="0" aria-label="Plattegrond van het huis. Sleep om rond te kijken, scroll of gebruik + en − om te zoomen.">
-      <svg id="castle" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"><g id="art"></g><g id="live"></g></svg>
-      <div id="zoom">
-        <button type="button" data-zoom="in" title="Inzoomen" aria-label="Inzoomen">+</button>
-        <button type="button" data-zoom="out" title="Uitzoomen" aria-label="Uitzoomen">−</button>
-        <button type="button" data-zoom="fit" title="Heel het huis" aria-label="Heel het huis">⤢</button>
-      </div>
-      <div id="maphint">Sleep om rond te kijken · scroll om te zoomen · klik op een vrije stoel om te gaan zitten · klik op voorwerpen (boekenrek, lessenaar, spiegel, raaf…)<button type="button" class="x" id="maphint-x" aria-label="Verbergen">✕</button></div>
-    </div>
-  </main>
 
-  <aside id="chat" aria-label="Chat">
-    <h3>Gefluister door het huis</h3>
-    <div id="chat-body"></div>
-    <form id="chat-form" autocomplete="off">
-      <input id="chat-input" placeholder="Iets zeggen tegen iedereen…" maxlength="500" aria-label="Chatbericht">
-      <button class="btn btn-subtle" type="submit">Stuur</button>
-    </form>
-  </aside>
+    <div id="zoom" class="hud">
+      <button type="button" data-zoom="in" title="Inzoomen" aria-label="Inzoomen">+</button>
+      <button type="button" data-zoom="out" title="Uitzoomen" aria-label="Uitzoomen">−</button>
+      <button type="button" data-zoom="fit" title="Heel het huis" aria-label="Heel het huis">⤢</button>
+    </div>
+    <div id="maphint" class="hud">Sleep om rond te kijken · scroll om te zoomen · klik op een vrije stoel om te gaan zitten · klik op voorwerpen (boekenrek, lessenaar, spiegel, raaf…)<button type="button" class="x" id="maphint-x" aria-label="Verbergen">✕</button></div>
+
+    <aside id="chat" class="hud" aria-label="Chat">
+      <div class="chat-head"><h3>Gefluister door het huis</h3><button type="button" class="x" id="chat-min" title="Chat inklappen" aria-label="Chat inklappen">▾</button></div>
+      <div id="chat-body"></div>
+      <form id="chat-form" autocomplete="off">
+        <input id="chat-input" placeholder="Iets zeggen tegen iedereen…" maxlength="500" aria-label="Chatbericht">
+        <button class="btn btn-subtle" type="submit">Stuur</button>
+      </form>
+    </aside>
+    <button type="button" id="chat-bubble" class="hud round" hidden title="Chat openen" aria-label="Chat openen">💬<span id="chat-unread"></span></button>
+  </div>
 </div>
 
 <dialog class="pop" id="dlg-lib" aria-labelledby="lib-h">
@@ -415,15 +420,6 @@
 
   function speakingPeer(peerId){ const p = peerId && peers.get(peerId); return !!(p && p.speaking); }
 
-  function renderChips(){
-    const mine = placeOf(mySeatId());
-    $("chips").innerHTML = ROOMS.map(r => {
-      const ids = r.place ? seatsIn(r.place) : [];
-      const n = ids.filter(id => state.seats[id]).length;
-      return `<button type="button" class="chip${r.place && r.place === mine ? " mine" : ""}" data-room="${r.id}" title="Naar ${esc(r.name)}">${r.icon} ${esc(r.name)}${r.place ? `<b>${n}/${ids.length}</b>` : ""}</button>`;
-    }).join("");
-  }
-
   // ---------- Hoeden als afbeelding (voor in de SVG) ----------
   const hatCache = new Map();
   function hatHref(name){
@@ -536,10 +532,10 @@
   function initMap(){
     $("art").innerHTML = CASTLE.build();
     // Startbeeld: ruim rond de hal en de banketzaal (het huis is groter dan het scherm: rondkijken mag)
-    const m = mapSize(); vb.w = Math.min(fitWidth(), 1500); vb.h = vb.w * m.h / m.w; vb.x = 1210 - vb.w / 2; vb.y = 820 - vb.h / 2; applyVB();
+    const m = mapSize(); vb.w = Math.min(fitWidth(), 1700); vb.h = vb.w * m.h / m.w; vb.x = 1210 - vb.w / 2; vb.y = 820 - vb.h / 2; applyVB();
     const map = $("map");
     map.addEventListener("pointerdown", e => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || e.target.closest(".hud, #voicebar")) return;
       drag = { x: e.clientX, y: e.clientY, vx: vb.x, vy: vb.y, id: e.pointerId }; dragMoved = false;
     });
     map.addEventListener("pointermove", e => {
@@ -554,9 +550,10 @@
     map.addEventListener("pointerup", end); map.addEventListener("pointercancel", end);
     // Een klik na het slepen telt niet als klik op een stoel of voorwerp
     map.addEventListener("click", e => { if (dragMoved){ e.stopPropagation(); e.preventDefault(); dragMoved = false; } }, true);
-    map.addEventListener("wheel", e => { e.preventDefault(); const p = toMap(e.clientX, e.clientY); zoomAt(Math.exp(e.deltaY * 0.0015), p.x, p.y); }, { passive: false });
-    map.addEventListener("dblclick", e => { if (e.target.closest(".seat,.prop,.tobj,.portrait,.table-plus,#zoom,#maphint")) return; const p = toMap(e.clientX, e.clientY); zoomAt(0.6, p.x, p.y); });
+    map.addEventListener("wheel", e => { if (e.target.closest(".hud")) return; e.preventDefault(); const p = toMap(e.clientX, e.clientY); zoomAt(Math.exp(e.deltaY * 0.0015), p.x, p.y); }, { passive: false });
+    map.addEventListener("dblclick", e => { if (e.target.closest(".seat,.prop,.tobj,.portrait,.table-plus,.hud,#voicebar")) return; const p = toMap(e.clientX, e.clientY); zoomAt(0.6, p.x, p.y); });
     map.addEventListener("keydown", e => {
+      if (e.target.closest && e.target.closest("input, textarea, .hud")) return;
       if (e.target.closest && e.target.closest("[role=button]") && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); e.target.dispatchEvent(new MouseEvent("click", { bubbles: true })); return; }
       const st = vb.w * 0.08;
       if (e.key === "ArrowLeft"){ vb.x -= st; applyVB(); } else if (e.key === "ArrowRight"){ vb.x += st; applyVB(); }
@@ -676,7 +673,7 @@
   function openRaven(){ const p = $("raven-panel"); p.hidden = false; $("raven-btn").setAttribute("aria-expanded", "true"); renderRaven(); markRavenSeen(); renderLive(); }
   function closeRaven(){ const p = $("raven-panel"); if (p.hidden) return; p.hidden = true; $("raven-btn").setAttribute("aria-expanded", "false"); renderRaven(); }
   let selfSpeaking = false;
-  function renderAll(){ renderChips(); renderVoicebar(); renderLive(); if ($("dlg-guests").open) renderWho(); if ($("dlg-members").open) renderMembers(); if ($("dlg-lib").open) renderLibrary(); renderThread(); }
+  function renderAll(){ renderVoicebar(); renderLive(); if ($("dlg-guests").open) renderWho(); if ($("dlg-members").open) renderMembers(); if ($("dlg-lib").open) renderLibrary(); renderThread(); }
 
   // Naar een kamer: de kaart zoomt erheen (de kamers zelf zijn geen aparte pagina's meer).
   function go(room){
@@ -1107,7 +1104,9 @@
         case "table-denied": setStatus(m.reason || "Dat kan niet op tafel.", "err"); break;
         case "thread-changed": scheduleCouncilReload(); break;
         case "house-chat-history": chat = Array.isArray(m.messages) ? m.messages.slice() : []; renderChat(); break;
-        case "house-chat": chat.push({ name: m.name, text: m.text, time: m.time }); if (chat.length > 200) chat.splice(0, chat.length - 200); renderChat(); break;
+        case "house-chat": chat.push({ name: m.name, text: m.text, time: m.time }); if (chat.length > 200) chat.splice(0, chat.length - 200); renderChat();
+          if ($("chat").hidden && m.name !== myName){ chatUnread++; $("chat-unread").textContent = chatUnread > 9 ? "9+" : String(chatUnread); }
+          break;
         case "joined":
           if (!voiceRoom) break;
           myPeerId = m.peerId;
@@ -1265,6 +1264,16 @@
   $("raven-btn").addEventListener("click", e => { if ($("raven-panel").hidden) openRaven(); else closeRaven(); e.stopPropagation(); });
   document.addEventListener("click", e => { if (!e.target.closest("#raven") && !e.target.closest("[data-act=raven]")) closeRaven(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeRaven(); });
+  // Chat: zwevend kader, inklapbaar tot een bolletje met het aantal ongelezen berichten (onthouden per browser).
+  let chatUnread = 0;
+  function setChatOpen(open){
+    $("chat").hidden = !open; $("chat-bubble").hidden = open;
+    if (open){ chatUnread = 0; $("chat-unread").textContent = ""; const b = $("chat-body"); b.scrollTop = b.scrollHeight; }
+    try { localStorage.setItem("wizards_council_chat_open_v1", open ? "1" : "0"); } catch (e){}
+  }
+  $("chat-min").addEventListener("click", () => setChatOpen(false));
+  $("chat-bubble").addEventListener("click", () => { setChatOpen(true); $("chat-input").focus(); });
+  { let open = !(window.matchMedia && matchMedia("(max-width: 680px)").matches); try { const v = localStorage.getItem("wizards_council_chat_open_v1"); if (v) open = v === "1"; } catch (e){} setChatOpen(open); }
   $("chat-form").addEventListener("submit", e => {
     e.preventDefault();
     const v = $("chat-input").value.trim(); if (!v) return;
@@ -1273,7 +1282,7 @@
   });
   $("cc-challenge-accept").addEventListener("click", acceptChallenge);
   $("cc-challenge-decline").addEventListener("click", declineChallenge);
-  window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h) go(h); });
+  window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (ROOMS.some(r => r.id === h)) go(h); });
 
   (function initSettings(){
     try { const s = JSON.parse(localStorage.getItem(CC_SETTINGS_KEY) || "{}"); ccServerUrl = s.serverUrl || CC_DEFAULT_SERVER_URL; } catch (e){}
