@@ -28,6 +28,16 @@ function setupCardEditor(host){
   if (addSt && !addSt.dataset.ceBound){ addSt.dataset.ceBound = "1"; addSt.addEventListener("click", addStatic); }
 }
 
+// De ⚠-melding over de kaart zelf (cardIssues in card-data.js) in #card-issues; de pagina roept dit aan bij elke preview.
+function renderCardIssues(card){
+  const box = document.getElementById("card-issues");
+  if (!box) return;
+  const issues = cardIssues(card);
+  box.style.display = issues.length ? "" : "none";
+  box.innerHTML = "";
+  issues.forEach(t => { const d = document.createElement("div"); d.textContent = "⚠ " + t; box.appendChild(d); });
+}
+
 // Na een input-event in het kaartformulier (en na ceHost.syncFromForm): de ⚠-meldingen van de gewijzigde rij bijwerken.
 function cardEditorOnFormInput(e){
   const t = e && e.target && e.target.closest ? e.target : null;

@@ -96,6 +96,10 @@ function effectiveCastCost(card, casterIdx, lingering, players, findCardFn){
   return { action, spite, used, statics: sd.sources };
 }
 
+// Ligt er een Rest op de stack (auteur 2026-12-15)? Dan is de beurt aan het aflopen: reageren mag nog, Actions spenderen niet meer.
+function restPending(stack){ return (stack || []).some(e => e && e.isRest); }
+const REST_PENDING = "De beurt loopt af (Rest ligt op de stack). Je kan enkel nog reageren.";
+
 function checkCastLegality(state, casterIdx, card){
   const { settings, stack, turn, players } = state;
   if (!settings || !settings.enforceCastLegality) return { ok: true };
@@ -108,6 +112,12 @@ function checkCastLegality(state, casterIdx, card){
       return { ok: false, reason: `Het is niet jouw beurt (aan zet: ${players[turn] ? players[turn].name : "?"}).` };
     }
   } else {
+    // Spelregels par. 3 en 7 (afgedwongen sinds 2026-12-15): enkel een Hex speel je als reactie. Een Incantation, een Manifestation en alles wat
+    // Actions kost speel je in je eigen beurt, met een lege stack (freeActionSpending: in je eigen beurt ook met iets op de stack).
+    const slow = !!card && (card.type === "Incantation" || card.type === "Manifestation" || (parseInt(card.actionCost, 10) || 0) > 0);
+    if (slow && turn !== casterIdx) return { ok: false, reason: `"${card.name || "(naamloos)"}" kan je enkel in je eigen beurt spelen. Reageren doe je met een Hex.` };
+    if (slow && restPending(stack)) return { ok: false, reason: REST_PENDING };
+    if (slow && !settings.freeActionSpending) return { ok: false, reason: `"${card.name || "(naamloos)"}" kan je enkel met een lege stack spelen.` };
     const top = stack[stack.length - 1];
     // freeActionSpending: de speler die AAN ZET is hoeft niet te wachten tot
     // priority op de stack naar hem terugkeert om nog een kaart te casten —
@@ -1444,3 +1454,71 @@ function checkCastTargetFilters(card, targetRef, ctx){
 function evalValue(expr, ctx){ return evalValueChecked(expr, ctx).value; }
 function evalCondition(expr, ctx){ return evalConditionChecked(expr, ctx).value; }
 function matchesFilter(card, filter, ctx){ return matchesFilterChecked(card, filter, ctx).value; }
+
+// ---- In welke zone mag een kaart liggen? (auteur 2026-12-15) -------------------------------------
+// Een Manifestation of Destiny mag enkel in een zone liggen waarvoor ze een stat heeft. Een stat 0 telt ook; enkel een
+// LEGE stat ("" / null) betekent "geen stat". Een kaart zonder enige stat kan dus nergens liggen.
+function cardFitsZone(card, zone){
+  const key = PERMANENT_DAMAGE_STATKEY[zone];
+  if (!card || !key) return false;
+  const v = card[key];
+  return !(v === "" || v === null || v === undefined);
+}
+function zonesForCard(card){ return IN_PLAY_ZONES.filter(z => cardFitsZone(card, z)); }
+// { ok, reason } voor "mag deze kaart in deze zone liggen?".
+function checkZoneForCard(card, zone){
+  if (cardFitsZone(card, zone)) return { ok: true, reason: "" };
+  const name = (card && card.name) || "(naamloos)";
+  const label = (z) => ({ inPlayBody: "Body", inPlayMind: "Mind", inPlaySoul: "Soul" })[z] || z;
+  const fits = zonesForCard(card);
+  if (!fits.length) return { ok: false, reason: `"${name}" heeft geen Body-, Mind- of Soul-stat en kan dus in geen enkele zone liggen.` };
+  return { ok: false, reason: `"${name}" heeft geen ${label(zone)}-stat. Ze mag enkel in: ${fits.map(label).join(", ")}.` };
+}
+
+// ---- De start van een partij (2026-12-15) --------------------------------------------------------
+// Eén plek voor de arena EN de simulator (stond vroeger in beide apart).
+// createMatchPlayer(name, qty, startStats, findCardFn): het deck (kaart-id -> aantal) wordt geschud; Destinies gaan apart naar de
+// hand (de speler legt ze voor beurt 1 in een zone). startStats { body, mind, soul } zet de tellers volgens Spelregels §7:
+// Actions en Body-schild = Body, Mind-schild = Mind, Soul-schild en Spite = Soul. Zonder startStats blijft alles 0.
+function createMatchPlayer(name, qty, startStats, findCardFn){
+  const p = { name: name, deck: [], hand: [], inPlayBody: [], inPlayMind: [], inPlaySoul: [], discard: [], banished: [],
+    counters: { actions: 0, spite: 0, bodyShield: 0, mindShield: 0, soulShield: 0, bodyStat: 0, mindStat: 0, soulStat: 0 }, avatar: null };
+  // Big bang (Hiaat 2): swap/seek van de Wizard in het deck.
+  const finalQty = applyWizardDeckEffects(qty, findCardFn).qty;
+  Object.entries(finalQty || {}).forEach(([cardId, n]) => {
+    const card = findCardFn(cardId);
+    for (let i = 0; i < (n || 0); i++){
+      const ci = { instanceId: uid(), cardId: cardId, tapped: false, counters: freshCounters() };
+      (card && card.type === "Destiny" ? p.hand : p.deck).push(ci);
+    }
+  });
+  shuffleArray(p.deck);
+  if (startStats){
+    const c = p.counters;
+    c.bodyStat = startStats.body; c.mindStat = startStats.mind; c.soulStat = startStats.soul;
+    c.actions = startStats.body; c.bodyShield = startStats.body; c.mindShield = startStats.mind;
+    c.soulShield = startStats.soul; c.spite = startStats.soul;
+  }
+  return p;
+}
+
+// ---- Wanneer mag een kaart in play Actions spenderen of aanvallen? (auteur 2026-12-15) ----------------
+// Aanvallen, en elke ability die een Action kost, kan enkel in je eigen beurt (en met een lege stack, tenzij freeActionSpending). In de
+// beurt van de tegenstander is expliciete toestemming nodig: een keyword uit deze lijst, met wat het toelaat. "Ambush" is een
+// gereserveerde naam (auteur): nog geen kaart heeft het en de Kaartbuilder biedt het nog niet aan. Komt die kaart er, dan volstaan
+// KEYWORD_LIST (card-data.js) en een rij in Spelregels par. 11. Een ability zonder Action-kost (Spite, Exhaust) mag altijd.
+const OFF_TURN_PERMISSIONS = { Ambush: ["attack"] };
+function actionCostOf(costs){
+  return (Array.isArray(costs) ? costs : []).reduce((n, c) => n + (c && c.type === "Action" ? Math.max(0, parseInt(c.value, 10) || 0) : 0), 0);
+}
+// what = "attack" | "ability"; state = { settings, stack, turn }
+function checkActionTiming(state, playerIdx, card, what, costs){
+  if (what !== "attack" && actionCostOf(costs) <= 0) return { ok: true };
+  if (state.turn !== playerIdx){
+    if (card && (card.keywords || []).some(k => (OFF_TURN_PERMISSIONS[k] || []).includes(what))) return { ok: true };
+    return { ok: false, reason: what === "attack" ? "Je kan enkel in je eigen beurt aanvallen." : "Deze ability kost een Action, en Actions spendeer je enkel in je eigen beurt." };
+  }
+  if (restPending(state.stack)) return { ok: false, reason: REST_PENDING };
+  if ((state.stack || []).length && !(state.settings && state.settings.freeActionSpending)) return { ok: false, reason: "Er ligt nog iets op de stack." };
+  return { ok: true };
+}

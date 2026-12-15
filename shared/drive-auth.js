@@ -268,11 +268,16 @@ const DriveAuth = (function(){
   }
 
   // ---------- Login ----------
-  // options: { appTitle, subtitle, onSuccess(data, {username, password}), skipIfSessionExists }
+  // options: { appTitle, subtitle, onSuccess(data, {username, password}), skipIfSessionExists, requireClick, onLoginClick }
+  // requireClick (shell, 2026-12-15): nooit vanzelf inloggen, ook niet met een onthouden login; dan volstaat wel een klik op "Inloggen",
+  // zonder wachtwoord. onLoginClick wordt in die klik zelf aangeroepen (voor volledig scherm is een handeling van de gebruiker nodig).
   function initLoginOverlay(options){
     options = options || {};
     const onSuccess = options.onSuccess || function(){};
-    const skipIfSessionExists = options.skipIfSessionExists !== false;
+    const requireClick = !!options.requireClick;
+    const skipIfSessionExists = options.skipIfSessionExists !== false && !requireClick;
+    let busy = false;     // een poging is bezig (dubbel klikken of Enter)
+    let readyCreds = null; // requireClick: de onthouden login die op een klik wacht
 
     if (options.appTitle){
       const h2 = document.querySelector("#login-overlay h2");
@@ -323,10 +328,18 @@ const DriveAuth = (function(){
         if (remembered && remembered.password) apiCall("logout", { token: remembered.password }).catch(function(){});
         if (passInput) passInput.value = "";
         if (rememberBox) rememberBox.checked = false;
+        dropReadyCreds();
         refreshForgetLink();
         const statusEl = document.getElementById("login-status");
         if (statusEl){ statusEl.textContent = "Onthouden login op dit apparaat vergeten."; statusEl.className = ""; }
       });
+    }
+
+    // Zonder onthouden login (meer): het gewone formulier, met wachtwoord.
+    function dropReadyCreds(){
+      if (readyCreds) clearSession();
+      readyCreds = null;
+      if (passInput) passInput.placeholder = "Je wachtwoord";
     }
 
     // storedToken: een token uit deze tabsessie of "onthouden" (stil inloggen);
@@ -398,7 +411,7 @@ const DriveAuth = (function(){
         if (err && err.driveError){
           if (statusEl2){
             const MSG = {
-              unauthorized: "Naam of wachtwoord onjuist. Probeer opnieuw.",
+              unauthorized: storedToken && requireClick ? "Je onthouden login is verlopen. Log opnieuw in met je wachtwoord." : "Naam of wachtwoord onjuist. Probeer opnieuw.",
               locked: "Te veel foute pogingen voor deze naam. Probeer het binnen 10 minuten opnieuw.",
               expired: "Je sessie is verlopen. Log opnieuw in."
             };
@@ -407,10 +420,11 @@ const DriveAuth = (function(){
           }
           // Onthouden token bleek niet (meer) geldig — niet blijven
           // proberen, gewoon terugvallen op het normale, lege formulier.
-          if (silent){
+          if (silent || storedToken){
+            dropReadyCreds();
             clearRemembered();
             if (passInput) passInput.value = "";
-            if (rememberBox) rememberBox.checked = false;
+            if (rememberBox) rememberBox.checked = requireClick; // shell: opnieuw onthouden zodra het wachtwoord getypt is
             refreshForgetLink();
           }
         } else if (statusEl2){
@@ -424,9 +438,18 @@ const DriveAuth = (function(){
       }
     }
 
-    if (btnLogin) btnLogin.addEventListener("click", () => attemptLogin(false));
-    if (passInput) passInput.addEventListener("keydown", (e) => { if (e.key === "Enter") attemptLogin(false); });
-    if (nameInput) nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") attemptLogin(false); });
+    // Klik op "Inloggen" of Enter: met een getypt wachtwoord gewoon inloggen; leeg en een onthouden login voor deze naam: die gebruiken.
+    function submitLogin(){
+      if (busy) return;
+      const name = (nameInput && nameInput.value.trim()) || "", typed = (passInput && passInput.value) || "";
+      const token = !typed && readyCreds && name.toLowerCase() === String(readyCreds.username || "").toLowerCase() ? readyCreds.password : undefined;
+      if (options.onLoginClick && name && (typed || token)) options.onLoginClick();
+      busy = true;
+      attemptLogin(false, token).finally(() => { busy = false; });
+    }
+    if (btnLogin) btnLogin.addEventListener("click", submitLogin);
+    if (passInput) passInput.addEventListener("keydown", (e) => { if (e.key === "Enter") submitLogin(); });
+    if (nameInput) nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") submitLogin(); });
 
     // Onthouden wachtwoord van dit apparaat? Vul in en meteen automatisch
     // inloggen — de gebruiker hoeft dan helemaal niets meer te doen.
@@ -440,6 +463,12 @@ const DriveAuth = (function(){
     if (creds){
       if (nameInput && creds.username) nameInput.value = creds.username;
       if (rememberBox && loadRemembered()) rememberBox.checked = true;
+      if (requireClick){
+        readyCreds = creds;
+        if (passInput) passInput.placeholder = "Niet nodig, je bent onthouden";
+        if (btnLogin) btnLogin.focus();
+        return;
+      }
       // In een iframe: formulier niet eens tonen terwijl we stil inloggen.
       if (window.self !== window.top){
         const ov = document.getElementById("login-overlay");
@@ -489,7 +518,9 @@ const DriveAuth = (function(){
       btn.addEventListener("click", () => activate(btn.dataset.tab));
     });
 
-    activate(config.defaultTab);
+    // index.html#council opent meteen die tab (bv. vanuit roadmap.html "Bespreek in de council").
+    const fromHash = (location.hash || "").slice(1);
+    activate(Object.prototype.hasOwnProperty.call(config.panes, fromHash) ? fromHash : config.defaultTab);
   }
 
   // Andere modules/tabs kunnen na een hoedwijziging een
@@ -505,6 +536,17 @@ const DriveAuth = (function(){
       updateDriveUserLabel(session.username, session.data, session.password);
     }
   });
+
+  // ---------- Volledig scherm en vensters van de browser ----------
+  // confirm(), alert() en het kiezen van een bestand halen Chrome uit volledig scherm. Een module in de shell meldt dat; bij de eerstvolgende
+  // klik vraagt ze de shell om terug te gaan (zie "Volledig scherm" in index.html).
+  (function announceDialogs(){
+    if (window.self === window.top) return;
+    const tell = (type) => { try { window.parent.postMessage({ type: type }, "*"); } catch (e) { /* ignore */ } };
+    const lost = () => { tell("wizards:fullscreen-lost"); setTimeout(() => document.addEventListener("click", () => tell("wizards:fullscreen-back"), { once: true, capture: true }), 0); };
+    ["confirm", "alert", "prompt"].forEach(k => { const orig = window[k].bind(window); window[k] = function(){ tell("wizards:fullscreen-lost"); const r = orig.apply(null, arguments); lost(); return r; }; });
+    document.addEventListener("click", (e) => { if (e.target && e.target.matches && e.target.matches("input[type=file]")) lost(); }, true);
+  })();
 
   return {
     DRIVE_BASE_URL,

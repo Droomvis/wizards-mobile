@@ -16,76 +16,44 @@
   transition: border-color .15s, box-shadow .15s;
 }
 .hat-avatar-wrap:hover .hat-avatar-circle{
-  border-color: var(--gold-soft, #e2c583);
-  box-shadow: 0 0 0 3px rgba(201,162,75,0.25);
+  border-color: var(--gold-soft, #f0d591);
+  box-shadow: 0 0 0 3px rgba(201, 162, 75,0.25);
 }
 .hat-avatar-name{
-  font-size:11px; color: var(--ink-light, #d9d2e8); line-height:1.2;
+  font-size:11px; color: var(--ink-light, #ebe1cb); line-height:1.2;
   max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
 }
 
 /* ---------- Customizer overlay ---------- */
 .hat-modal-overlay{
   position:fixed; inset:0; z-index:10001;
-  background: radial-gradient(ellipse at 50% 20%, rgba(36,29,51,0.9) 0%, rgba(10,9,14,0.92) 70%);
+  background: radial-gradient(ellipse at 50% 20%, rgba(46,32,22,0.9) 0%, rgba(10,14,12,0.92) 70%);
   display:flex; align-items:center; justify-content:center; padding:20px;
 }
-.hat-modal-card{
-  width:100%; max-width:640px; max-height:90vh; overflow-y:auto;
-  background: var(--panel, #1e1a29);
-  border:1px solid var(--gold, #c9a24b);
-  border-radius:10px;
-  padding:22px 24px;
-  box-shadow: 0 10px 40px rgba(0,0,0,0.6);
-}
-.hat-modal-header{ display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
-.hat-modal-header h2{
-  font-family: var(--font-display, Georgia, serif); color: var(--gold-soft, #e2c583);
-  font-size:18px; margin:0;
-}
-.hat-modal-close{
-  background:none; border:1px solid var(--border, #362c49); color: var(--ink-light, #d9d2e8);
-  border-radius:5px; width:28px; height:28px; cursor:pointer; font-size:13px;
-}
-.hat-modal-close:hover{ border-color: var(--gold, #c9a24b); }
-
-.hat-modal-body{ display:flex; gap:20px; flex-wrap:wrap; }
-.hat-modal-preview{
-  flex:0 0 260px; display:flex; align-items:center; justify-content:center;
-  background: radial-gradient(circle at center, #3a3a4a 0%, #111 100%);
-  border-radius:8px; border:1px solid var(--border, #362c49);
-}
-.hat-modal-canvas{ width:260px; height:260px; border-radius:6px; }
-
-.hat-modal-controls{
-  flex:1; min-width:220px; display:flex; flex-direction:column; gap:12px;
-  max-height:340px; overflow-y:auto; padding-right:4px;
-}
-.hat-control-group{ display:flex; flex-direction:column; gap:5px; }
-.hat-control-group label{
-  font-size:12px; color: var(--ink-muted, #9788b3); display:flex; justify-content:space-between;
-}
-.hat-val-display{ color: var(--gold-soft, #e2c583); font-weight:600; }
-.hat-control-group input[type=range]{
-  -webkit-appearance:none; width:100%; height:6px; border-radius:3px;
-  background: var(--border, #362c49); outline:none;
-}
-.hat-control-group input[type=range]::-webkit-slider-thumb{
-  -webkit-appearance:none; appearance:none; width:15px; height:15px; border-radius:50%;
-  background: var(--gold, #c9a24b); cursor:pointer;
-}
-.hat-control-group input[type=range]::-moz-range-thumb{
-  width:15px; height:15px; border-radius:50%; border:none;
-  background: var(--gold, #c9a24b); cursor:pointer;
-}
-
-.hat-modal-footer{
-  display:flex; align-items:center; gap:10px; margin-top:18px; flex-wrap:wrap;
-}
-.hat-modal-spacer{ flex:1; }
-
-@media (max-width: 560px){
-  .hat-modal-body{ flex-direction:column; }
-  .hat-modal-preview{ flex:0 0 auto; width:100%; }
-  .hat-modal-canvas{ width:100%; height:auto; aspect-ratio:1/1; }
+.hat-modal-card{ width:100%; max-width:980px; max-height:calc(100vh - 40px); overflow:auto; box-sizing:border-box; background:var(--panel, #21170f); color:var(--ink-light, #ebe1cb); border:1px solid var(--gold, #c9a24b); border-radius:8px; box-shadow:0 20px 60px rgba(0,0,0,.6); font:500 16px/1.35 var(--font-ui, sans-serif); }
+.hat-modal-body{ display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); }
+.hat-modal-stage{ position:relative; min-height:100%; display:grid; place-items:center; background:radial-gradient(circle at 50% 45%, #6d4a22, #2a1a0d 75%); border-radius:7px 0 0 7px; overflow:hidden; }
+.hat-modal-canvas{ display:block; width:100%; height:auto; aspect-ratio:1; cursor:grab; touch-action:none; -webkit-mask:radial-gradient(closest-side, #000 88%, transparent); mask:radial-gradient(closest-side, #000 88%, transparent); }
+.hat-modal-canvas:active{ cursor:grabbing; }
+.hat-modal-mini{ position:absolute; left:18px; bottom:18px; width:56px; height:56px; border-radius:50%; box-shadow:0 0 0 2px var(--gold, #c9a24b), 0 4px 12px rgba(0,0,0,.5); }
+.hat-modal-hint{ position:absolute; right:18px; bottom:16px; margin:0; font-size:15px; color:var(--gold-soft, #f0d591); pointer-events:none; }
+.hat-modal-side{ padding:22px 26px 24px; display:flex; flex-direction:column; gap:16px; min-width:0; }
+.hat-modal-side h2{ margin:0; font:400 30px/1 var(--font-display, Georgia, serif); color:var(--gold-soft, #f0d591); }
+.hat-modal-word{ display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px; margin:0; }
+.hat-modal-word label{ flex:1 1 150px; display:grid; gap:5px; font-size:15px; color:var(--ink-muted, #bdb192); }
+.hat-modal-word input{ width:100%; box-sizing:border-box; padding:9px 12px; border:1px solid var(--border, #4f3a25); border-radius:5px; background:var(--panel-2, #2e2016); color:var(--ink-light, #ebe1cb); font:400 19px/1.1 var(--font-display, Georgia, serif); }
+.hat-modal-presets{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.hat-modal-colors{ display:flex; flex-wrap:wrap; gap:8px 22px; }
+.hat-modal-colors label{ display:flex; align-items:center; gap:9px; cursor:pointer; }
+.hat-modal-colors input{ width:38px; height:38px; padding:0; border:2px solid var(--gold, #c9a24b); border-radius:50%; background:none; cursor:pointer; overflow:hidden; }
+.hat-modal-colors input::-webkit-color-swatch-wrapper{ padding:0; } .hat-modal-colors input::-webkit-color-swatch{ border:0; } .hat-modal-colors input::-moz-color-swatch{ border:0; }
+.hat-modal-controls details{ border-top:1px solid var(--border, #4f3a25); } .hat-modal-controls details:last-child{ border-bottom:1px solid var(--border, #4f3a25); }
+.hat-modal-controls summary{ padding:10px 0; cursor:pointer; font:400 20px/1.1 var(--font-display, Georgia, serif); }
+.hat-modal-controls label{ display:grid; grid-template-columns:150px minmax(0,1fr); align-items:center; gap:14px; padding:4px 0; font-size:15px; color:var(--ink-muted, #bdb192); } .hat-modal-controls details[open]{ padding-bottom:10px; } .hat-modal-controls details[open] summary{ padding-bottom:6px; }
+.hat-modal-controls input[type=range]{ width:100%; margin:0; height:22px; accent-color:var(--gold, #c9a24b); cursor:pointer; }
+.hat-modal-footer{ display:flex; justify-content:flex-end; gap:10px; margin-top:auto; }
+.hat-modal-card :is(button, input, summary):focus-visible{ outline:2px solid var(--gold-soft, #f0d591); outline-offset:2px; }
+@media (max-width:760px){
+  .hat-modal-overlay{ padding:0; } .hat-modal-card{ max-height:100vh; height:100%; border:0; border-radius:0; }
+  .hat-modal-body{ grid-template-columns:minmax(0,1fr); } .hat-modal-stage{ border-radius:0; } .hat-modal-canvas{ width:min(100%,44vh); } .hat-modal-side{ padding:18px; }
 }

@@ -12,11 +12,11 @@
 
 const TEST_CARD_DEFS = [
   { id: "test-bolt", name: "TEST Bolt", type: "Incantation", actionCost: 1, spiteCost: 0,
-    gameText: "Deal 3 Body damage to target opponent.",
-    effects: [ { kind: "trigger", trigger: "OnResolve", action: "Damage", target: "opponent", value: 3, damageType: "body" } ] },
+    gameText: "Deal 1 Body damage to target opponent.",
+    effects: [ { kind: "trigger", trigger: "OnResolve", action: "Damage", target: "opponent", value: 1, damageType: "body" } ] },
   { id: "test-mind-bolt", name: "TEST Mind Bolt", type: "Incantation", actionCost: 1, spiteCost: 0,
-    gameText: "Deal 2 Mind damage to target opponent.",
-    effects: [ { kind: "trigger", trigger: "OnResolve", action: "Damage", target: "opponent", value: 2, damageType: "mind" } ] },
+    gameText: "Deal 1 Mind damage to target opponent.",
+    effects: [ { kind: "trigger", trigger: "OnResolve", action: "Damage", target: "opponent", value: 1, damageType: "mind" } ] },
   { id: "test-soul-bolt", name: "TEST Soul Bolt", type: "Incantation", actionCost: 1, spiteCost: 0,
     gameText: "Deal 1 Soul damage to target opponent.",
     effects: [ { kind: "trigger", trigger: "OnResolve", action: "Damage", target: "opponent", value: 1, damageType: "soul" } ] },
@@ -58,3 +58,12 @@ function findTestCard(id){
 }
 
 function isTestCardId(id){ return typeof id === "string" && id.indexOf("test-") === 0 && !!findTestCard(id); }
+
+// Testdecks voor de deckkeuze in de arena: 30 keer elke testkaart, en een gemengd deck met ballast (Burdens en lege kaarten). Dat laatste ligt
+// dichter bij een echt deck: een deck van 30 dezelfde kaarten heeft geen verdunning en doet dus elke beurt precies hetzelfde.
+const TEST_MIXED_DECK = { "test-bolt": 8, "test-mind-bolt": 3, "test-soul-bolt": 3, "test-brute": 6, "test-draw-two": 2, "test-ward": 2, "test-blank": 2, "test-chore": 4 };
+function getTestDecks(){
+  return [{ id: "test:gemengd", name: "TEST Gemengd", qty: Object.assign({}, TEST_MIXED_DECK) }]
+    .concat(getTestCards().map(c => ({ id: "test:" + c.id, name: c.name + " ×30", qty: { [c.id]: 30 } })));
+}
+function findTestDeck(id){ return (typeof id === "string" && id.indexOf("test:") === 0 && getTestDecks().find(d => d.id === id)) || null; }

@@ -24,7 +24,7 @@
     border:1px solid var(--gold); color: var(--gold-soft);
     padding:9px 8px; border-radius:6px; margin:0 0 14px;
     font-family: var(--font-display); font-size:12.5px; cursor:pointer;
-    box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+    box-shadow: 0 2px 6px rgba(0, 0, 0,0.4);
   }
   .btn-summon:hover{ background: linear-gradient(180deg, #4d3714, #2c1f0a); }
   .btn-summon:active{ transform: translateY(1px); }
@@ -50,7 +50,7 @@
   }
   .subtype-chip-row .subtype-chip:hover{ border-color: var(--gold); }
   .subtype-chip-row .subtype-chip input{ accent-color: var(--gold); cursor:pointer; }
-  .subtype-chip-row .subtype-chip.checked{ border-color: var(--gold); color: var(--gold-soft); background:#2a2338; }
+  .subtype-chip-row .subtype-chip.checked{ border-color: var(--gold); color: var(--gold-soft); background:#3b2a1b; }
   .subtype-chip-row .subtype-empty-hint{ font-size:12px; color: var(--ink-dim); font-style:italic; }
   .subtype-chip-row .subtype-chip-add{
     border-style:dashed; background:transparent; color: var(--ink-dim); font:inherit; cursor:pointer;
@@ -94,14 +94,14 @@
     display:flex; align-items:center;
     padding:0 26px 0 22px;
     background:
-      repeating-linear-gradient(115deg, rgba(0,0,0,0.15) 0 3px, transparent 3px 7px),
-      radial-gradient(ellipse at 50% 0%, rgba(226,197,131,0.12), transparent 65%),
+      repeating-linear-gradient(115deg, rgba(0, 0, 0,0.15) 0 3px, transparent 3px 7px),
+      radial-gradient(ellipse at 50% 0%, rgba(240,213,145,0.12), transparent 65%),
       linear-gradient(180deg, #241a10, #140d08);
     border:1px solid var(--gold);
     border-left:none;
     border-radius:0 8px 8px 0;
-    box-shadow: 2px 0 8px rgba(0,0,0,0.4);
-    text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+    box-shadow: 2px 0 8px rgba(0, 0, 0,0.4);
+    text-shadow: 0 1px 2px rgba(0, 0, 0,0.6);
     white-space:nowrap;
   }
   .builder-toolbar .btn-summon{
@@ -138,7 +138,7 @@
     margin-bottom:3px;
   }
   #card-list li:hover{ background: var(--panel-2); }
-  #card-list li.active{ background: #2c2540; border-color: var(--gold); }
+  #card-list li.active{ background: #3b2a1b; border-color: var(--gold); }
   #card-list .swatch{ width:9px; height:9px; border-radius:50%; flex-shrink:0; }
   #card-list .li-text{ flex:1; min-width:0; }
   #card-list .li-name{ font-size:13px; color: var(--ink-light); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -224,10 +224,10 @@
   #preview-panel .preview-label{ font-size:11px; letter-spacing:1px; text-transform:uppercase; color: var(--ink-dim); margin-bottom:14px; }
 
   /* ---------- Drive sync bar ---------- */
-  #drive-bar{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:9px 24px; border-bottom:1px solid var(--border); background:#191423; }
+  #drive-bar{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:9px 24px; border-bottom:1px solid var(--border); background:#1a120b; }
 
   #autosave-banner{
-    background:#2a2338; border:1px solid var(--gold); color: var(--ink-light);
+    background:#3b2a1b; border:1px solid var(--gold); color: var(--ink-light);
     padding:9px 24px; font-size:12.5px; display:flex; gap:14px; align-items:center;
   }
   #autosave-banner button{ background:none; border:1px solid var(--border); color:var(--ink-light); border-radius:4px; padding:4px 10px; cursor:pointer; font-size:12px; }
@@ -390,6 +390,7 @@
           </div>
           <div class="mini-block" id="group-stats-fields">
             <div class="mini-block-title">Stats</div>
+            <div id="card-issues" class="effect-warnings" style="display:none; margin-bottom:8px;"></div>
             <div class="field-group">
               <div class="compact-field">
                 <span class="cf-icon">🛡️</span>
@@ -544,6 +545,8 @@
 <script src="shared/rules-text.js"></script>
 <script src="shared/rules-glossary.js"></script>
 <script src="shared/card-editor.js"></script>
+<script src="shared/three.min.js"></script>
+<script src="shared/hat-model.js"></script>
 <script src="shared/hat-avatar.js"></script>
 <script src="shared/drive-auth.js"></script>
 <script>
@@ -615,7 +618,8 @@
       textWrap.className = "li-text";
       const nameEl = document.createElement("div");
       nameEl.className = "li-name";
-      nameEl.textContent = c.name || "Naamloze kaart";
+      nameEl.textContent = (cardIssues(c).length ? "⚠ " : "") + (c.name || "Naamloze kaart");
+      if (cardIssues(c).length) nameEl.title = cardIssues(c).join("\n");
       const typeEl = document.createElement("div");
       typeEl.className = "li-type";
       typeEl.textContent = c.type + (c.theme ? " · " + c.theme : "") + (c.location ? " · " + c.location : "") + (c.createdBy ? " · door " + c.createdBy : "");
@@ -991,10 +995,9 @@
   function renderPreview(){
     const mount = document.getElementById("preview-mount");
     const card = findCard(currentId);
+    renderCardIssues(card);
     if (!card){
-      mount.innerHTML = `<div class="card-frame"><div class="card-inner" style="align-items:center;justify-content:center;display:flex;">
-        <span style="color:#8a7d5c;font-family:var(--font-display);font-size:13px;">Geen kaart geselecteerd</span>
-      </div></div>`;
+      mount.innerHTML = `<div class="card-frame empty">Geen kaart geselecteerd</div>`;
       return;
     }
     mount.innerHTML = buildCardFrameHtml(card);
@@ -1358,13 +1361,13 @@
     toggle.style.cssText = "font-family:var(--font-ui); font-size:13px; cursor:pointer; white-space:nowrap;" +
       "border-radius:5px; padding:8px 14px; transition:border-color .15s, background .15s;" +
       (primary
-        ? "background:linear-gradient(180deg,#2f2743,#251f38); border:1px solid var(--gold); color:var(--gold-soft);"
+        ? "background:linear-gradient(#5a3f22,#3d2915); border:1px solid var(--gold); color:var(--gold-soft);"
         : "background:var(--panel-2); border:1px solid var(--border); color:var(--ink-light);");
 
     const list = document.createElement("div");
     list.style.cssText = "display:none; position:absolute; top:calc(100% + 4px); left:0; z-index:20; min-width:220px;" +
       "background:var(--panel); border:1px solid var(--border); border-radius:7px; padding:5px;" +
-      "box-shadow:0 10px 24px rgba(0,0,0,0.45); flex-direction:column; gap:2px;";
+      "box-shadow:0 10px 24px rgba(0, 0, 0,0.45); flex-direction:column; gap:2px;";
 
     items.forEach(item => {
       let itemEl;
@@ -1373,7 +1376,7 @@
         itemEl.style.cssText = "position:relative; overflow:hidden; display:block; font-size:13px; color:var(--ink-light);" +
           "padding:8px 10px; border-radius:5px; cursor:pointer; white-space:nowrap;";
         itemEl.textContent = item.label;
-        itemEl.addEventListener("mouseenter", () => { itemEl.style.background = "#2a2338"; });
+        itemEl.addEventListener("mouseenter", () => { itemEl.style.background = "#3b2a1b"; });
         itemEl.addEventListener("mouseleave", () => { itemEl.style.background = "none"; });
         const input = document.createElement("input");
         input.type = "file";
@@ -1391,7 +1394,7 @@
         itemEl.textContent = item.label;
         itemEl.style.cssText = "display:block; width:100%; text-align:left; font-size:13px; color:var(--ink-light);" +
           "background:none; border:none; padding:8px 10px; border-radius:5px; cursor:pointer; white-space:nowrap;";
-        itemEl.addEventListener("mouseenter", () => { itemEl.style.background = "#2a2338"; });
+        itemEl.addEventListener("mouseenter", () => { itemEl.style.background = "#3b2a1b"; });
         itemEl.addEventListener("mouseleave", () => { itemEl.style.background = "none"; });
         itemEl.addEventListener("click", item.onClick);
       }

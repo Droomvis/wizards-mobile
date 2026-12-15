@@ -8,7 +8,7 @@
      "goldfish" — doet enkel het verplichte: Destinies plaatsen + Ready, priority doorgeven, schade en Burdens
                   nemen, en meteen END TURN (Rest). Speelt nooit een kaart. Meet hoe snel JIJ wint.
      "attacker" — zoals goldfish, maar valt op zijn beurt aan met elke Minion die kan en speelt dan kaarten zolang
-                  hij kan betalen (schade eerst, Burdens laatst), en pas dan END TURN.
+                  hij kan betalen (schade eerst; een Burden enkel om de straf van het discarden te ontlopen), en pas dan END TURN.
 
    Een stap is een object { kind, ... } of null (= wachten, bv. omdat de mens aan zet is):
      placeDestinies | ready | resolve | takeDamage {entryId, damageType} | takeInflict {entryId}
@@ -51,7 +51,7 @@ function botCanAttack(players, botIdx, zone, ci, findCard){
   return permanentRelevantStat(card, zone, ci.counters) > 0;
 }
 
-// Hoe graag speelt de bot deze kaart (hoger = eerst)? Schade eerst, dan Minions, dan de rest, Burdens laatst.
+// Hoe graag speelt de bot deze kaart (hoger = eerst)? Schade eerst, dan Minions, dan de rest. (Burdens: 0; zie botBurdensAtRisk.)
 function botCastScore(card){
   if (!card) return -1;
   if (card.type === "Burden") return 0;
@@ -60,6 +60,22 @@ function botCastScore(card){
   if (dmg > 0) return 100 + dmg;
   if (card.type === "Manifestation") return 50 + (parseInt(card.body, 10) || 0) + (parseInt(card.mind, 10) || 0) + (parseInt(card.soul, 10) || 0);
   return 10;
+}
+
+// De hand voor END TURN: de beste kaarten vooraan (die blijven, tot de Mind-stat), Burdens achteraan. Een Burden die iets doet als je hem
+// discardt, komt voor een Burden zonder gevolg. null = de volgorde is al goed.
+function botHandOrder(player, findCard){
+  const key = (ci) => { const c = findCard(ci.cardId); return c && c.type === "Burden" ? ((c.effects || []).some(e => e && e.trigger === "OnDiscard") ? -1 : -2) : botCastScore(c); };
+  const hand = player.hand || [], ids = hand.map((ci, i) => ({ id: ci.instanceId, k: key(ci), i })).sort((a, b) => b.k - a.k || a.i - b.i).map(x => x.id);
+  return ids.every((id, i) => id === hand[i].instanceId) ? null : ids;
+}
+
+// Burdens die de bot op het einde van deze beurt zou discarden, en die dan iets doen (Responsibility, Awe ...). Die mag hij vooraf uitspelen om
+// de straf te ontlopen (auteur 2026-12-15); een Burden zonder gevolg discardt hij gewoon.
+function botBurdensAtRisk(player, findCard, limit){
+  const ids = botHandOrder(player, findCard) || (player.hand || []).map(ci => ci.instanceId);
+  return ids.slice(Math.max(0, limit)).map(id => player.hand.find(ci => ci.instanceId === id))
+    .filter(ci => { const c = findCard(ci.cardId); return c && c.type === "Burden" && (c.effects || []).some(e => e && e.trigger === "OnDiscard"); });
 }
 
 // Waar de bot een kaart naartoe sleept: een Manifestation in zijn eigen beste zone; een kaart met een effect op een
@@ -111,6 +127,12 @@ function botConsultDecision(entry){
   return decision;
 }
 
+// Ligt er nog een Destiny in de hand die ergens mag liggen? Zonder stats kan ze nergens liggen (zoneregel 2026-12-15) en blijft ze in de hand.
+function botHasDestinyToPlace(arena, idx, findCard){
+  const strict = !!(arena.settings && arena.settings.enforceCastLegality);
+  return (arena.players[idx].hand || []).some(ci => { const c = findCard(ci.cardId); return c && c.type === "Destiny" && (!strict || zonesForCard(c).length > 0); });
+}
+
 // De volgende stap van de bot, of null. ctx = { arena, botIdx, mode, findCard(id), canCast(ci), castOptions?(ci) }.
 // castOptions (optioneel): de legale cast-zetten voor die kaart (engine.legalActions); dan kiest de bot daaruit zijn doelwit.
 function decideBotStep(ctx){
@@ -124,7 +146,7 @@ function decideBotStep(ctx){
   // Voor beurt 1: Destinies uit de hand in play leggen, dan Ready.
   if (A.readyCheck){
     if (A.readyCheck.ready && A.readyCheck.ready[me]) return null;
-    const hasDestiny = (p.hand || []).some(ci => { const c = findCard(ci.cardId); return c && c.type === "Destiny"; });
+    const hasDestiny = botHasDestinyToPlace(A, me, findCard);
     return hasDestiny ? { kind: "placeDestinies" } : { kind: "ready" };
   }
 
@@ -141,14 +163,19 @@ function decideBotStep(ctx){
   if (A.turn !== me) return null;
 
   if (ctx.mode === "attacker" || ctx.mode === "ai"){
-    for (const zone of BOT_IN_PLAY_ZONES){
-      const ci = (p[zone] || []).find(x => botCanAttack(A.players, me, zone, x, findCard));
-      if (ci) return { kind: "attack", zone, instanceId: ci.instanceId };
-    }
+    // Een aanval kost een Action (2026-12-15): de sterkste Minion eerst.
+    let hit = null, hitAmount = 0;
+    BOT_IN_PLAY_ZONES.forEach(zone => (p[zone] || []).forEach(x => {
+      if (!botCanAttack(A.players, me, zone, x, findCard)) return;
+      const amount = permanentRelevantStat(findCard(x.cardId), zone, x.counters);
+      if (amount > hitAmount){ hit = { kind: "attack", zone, instanceId: x.instanceId }; hitAmount = amount; }
+    }));
+    if (hit) return hit;
     let best = null, bestScore = -1;
     (p.hand || []).forEach(ci => {
       const card = findCard(ci.cardId);
-      if (!card || card.type === "Destiny" || card.type === "Wizard") return;
+      // Burdens komen pas aan bod als er niets beters te spelen is: zie hieronder.
+      if (!card || card.type === "Destiny" || card.type === "Wizard" || card.type === "Burden") return;
       if (!ctx.canCast(ci)) return;
       let option = null;
       if (typeof ctx.castOptions === "function"){
@@ -163,8 +190,13 @@ function decideBotStep(ctx){
       const t = botCastTarget(best.card, me);
       return { kind: "cast", instanceId: best.ci.instanceId, destPlayerIdx: t.destPlayerIdx, destZone: t.destZone };
     }
+    const burden = botBurdensAtRisk(p, findCard, (p.counters && p.counters.mindStat) || 0).find(ci => ctx.canCast(ci));
+    if (burden) return { kind: "cast", instanceId: burden.instanceId, destPlayerIdx: null, destZone: null };
   }
 
   const turnRedux = !A.settings || A.settings.turnRedux !== false;
-  return { kind: "endTurn", shieldKey: turnRedux ? botShieldChoice(p) : null };
+  const end = { kind: "endTurn", shieldKey: turnRedux ? botShieldChoice(p) : null };
+  const order = ctx.mode === "goldfish" ? null : botHandOrder(p, findCard);
+  if (order) end.handOrder = order;
+  return end;
 }

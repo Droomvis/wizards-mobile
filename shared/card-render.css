@@ -1,165 +1,92 @@
 /* =========================================================================
-   card-render.css — gedeelde stijl voor het tekenen van een "kaart" (card-frame).
-   Gebruikt door: cardbuilder.html (preview + collectie + decks) en arena.html
-   (test-arena, hover-preview).
-
-   BELANGRIJK: deze module verwacht dat de host-pagina zelf al de algemene
-   design-tokens definieert in :root (--gold, --panel-2, --font-mono,
-   --font-display, --parchment, --parchment-ink, --parchment-chip, ...).
-   Die tokens horen bij het globale thema van de app, niet bij de kaart-
-   render-engine specifiek, en blijven dus in elke module staan.
+   card-render.css — hoe een Wizards-kaart eruitziet, overal in de app (stijl van de arena-mockup, 2026-12-15).
+   Drie vormen uit dezelfde bouwstenen (card-render.js):
+     .card-frame   de volledige kaart: kunst, naam, type, spel- en flavourtekst (detail, mouse-over, editor, draft)
+     .wz-tile      het kaartje: kunst, kosten, stats, naam en type (collectie, hand)
+     .wz-play      de kaart in het spel: kunst met de naam erop; de stat van haar kamer is de grote
+   De maten van tegel en spelkaart volgen --k (1 eenheid; de tegel is 112 x 152 eenheden). Deze module heeft geen variabelen van de
+   pagina nodig; het lettertype komt uit fonts.css.
    ========================================================================= */
+@import url("fonts.css");
+:root{
+  --wz-body:#b4473f; --wz-mind:#3c7fae; --wz-soul:#8560bd;
+  --wz-ink:#1b1512; --wz-ivory:#efe6d1; --wz-soft:#cbbf9f;
+  --wz-title:"IM Fell DW Pica", Georgia, serif; --wz-ui:"Alegreya Sans", "Segoe UI", sans-serif;
+}
+.wz-tc-Wizard{ --tc:#5c86b8; } .wz-tc-Manifestation{ --tc:#5f9a6d; } .wz-tc-Incantation{ --tc:#c4566d; } .wz-tc-Hex{ --tc:#8a74cc; } .wz-tc-Destiny{ --tc:#d9b14f; } .wz-tc-Burden{ --tc:#8a7360; }
 
-.card-frame{
-  width:280px; min-height:390px;
-  display:flex; flex-direction:column;
-  background: var(--parchment);
-  color: var(--parchment-ink);
-  border-radius:10px;
-  padding:5px;
-  position:relative;
-  box-shadow: 0 12px 30px rgba(0,0,0,0.5), 0 0 0 1px rgba(0,0,0,0.2);
-  background-image:
-    radial-gradient(circle at 15% 8%, rgba(0,0,0,0.05), transparent 40%),
-    radial-gradient(circle at 85% 92%, rgba(0,0,0,0.05), transparent 40%),
-    linear-gradient(var(--parchment), var(--parchment));
-}
-.card-inner{
-  border:2px solid var(--type-color, var(--gold));
-  border-radius:6px;
-  flex:1;
-  display:flex; flex-direction:column;
-  position:relative;
-  padding-bottom:8px;
-}
-.card-inner::before{
-  content:"";
-  position:absolute; inset:4px;
-  border:1px solid rgba(0,0,0,0.15);
-  border-radius:4px;
-  pointer-events:none;
-}
-.card-pips{
-  position:absolute; top:-15px; display:flex; width:100%; justify-content:space-between;
-  padding:0 8px; pointer-events:none;
-}
-.pip{
-  width:39px; height:39px; border-radius:50%;
-  background: var(--panel-2); color:#f1e9d2;
-  border:2px solid var(--gold);
-  display:flex; align-items:center; justify-content:center;
-  font-family: var(--font-mono); font-size:18px; font-weight:bold;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.4);
-}
-.pip.spite{ border-color:#7c3f52; background:#3a1e29; }
-.pip.action{ border-color: var(--gold); background:#332711; }
-.pip.pip-hidden{ visibility:hidden; }
+/* kunst; zonder kunst een pentagram op de kleur van het thema */
+.wz-art{ position:absolute; inset:0; border-radius:inherit; background:center/cover no-repeat var(--wz-ink); }
+.wz-art.none{ background:linear-gradient(160deg,#6b5a43,#2a2016); }
+.wz-art.none::after{ content:""; position:absolute; inset:0; border-radius:inherit; background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 60 60%22%3E%3Cg fill=%22none%22 stroke=%22%23fff%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2230%22 cy=%2230%22 r=%2221%22 stroke-opacity=%22.34%22 stroke-width=%221.3%22/%3E%3Ccircle cx=%2230%22 cy=%2230%22 r=%2217.6%22 stroke-opacity=%22.2%22 stroke-width=%22.7%22/%3E%3Cpath d=%22M30.00 13.00L39.99 43.75L13.83 24.75L46.17 24.75L20.01 43.75Z%22 stroke-opacity=%22.42%22 stroke-width=%221.5%22/%3E%3C/g%3E%3C/svg%3E") center/auto 78% no-repeat, radial-gradient(circle at 50% 48%, rgba(255,255,255,.16), transparent 46%); }
+.wz-art.th-Fire{ background:linear-gradient(160deg,#b5502b,#4a1a10); } .wz-art.th-Earth{ background:linear-gradient(160deg,#7a6a3c,#2e2a16); } .wz-art.th-Water{ background:linear-gradient(160deg,#2f7f95,#10303f); }
+.wz-art.th-Sky{ background:linear-gradient(160deg,#7fa9cf,#2c4468); } .wz-art.th-Shadow{ background:linear-gradient(160deg,#5b4379,#1d1430); } .wz-art.th-Light{ background:linear-gradient(160deg,#c4a951,#5d4919); }
 
-.card-name-banner{
-  margin:20px 10px 4px;
-  font-family: var(--font-display);
-  font-size:16px; font-weight:700; text-align:center;
-  line-height:1.2;
-  min-height:20px;
-  word-break:break-word;
-}
-.card-type-ribbon{
-  margin:0 auto 8px; padding:2px 10px;
-  background: var(--type-color, var(--gold));
-  color:#fff5e0;
-  font-size:10px; letter-spacing:0.8px; text-transform:uppercase;
-  border-radius:3px;
-  display:inline-flex; gap:6px; align-self:center;
-  box-shadow: 0 1px 2px rgba(0,0,0,0.3);
-}
-.card-type-ribbon .sep{ opacity:0.6; }
+/* kosten: kaarsen (Actions) en druppels (Spite) */
+.wz-cost{ display:flex; align-items:center; gap:calc(1*var(--k)); padding:calc(3*var(--k)) calc(5*var(--k)); background:rgba(16,11,8,.86); border-radius:calc(6*var(--k)); color:var(--wz-ivory); }
+.wz-cost i{ display:block; width:calc(10*var(--k)); height:calc(22*var(--k)); background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 17 42%22%3E%3Cdefs%3E%3ClinearGradient id=%22wax%22 x1=%220%22 x2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%23fff7e2%22/%3E%3Cstop offset=%22.6%22 stop-color=%22%23ead9b0%22/%3E%3Cstop offset=%221%22 stop-color=%22%23bfa777%22/%3E%3C/linearGradient%3E%3ClinearGradient id=%22brass%22 x1=%220%22 x2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%23f2d88f%22/%3E%3Cstop offset=%22.55%22 stop-color=%22%23c9983b%22/%3E%3Cstop offset=%221%22 stop-color=%22%23805a1d%22/%3E%3C/linearGradient%3E%3CradialGradient id=%22fire%22 cx=%22.5%22 cy=%22.7%22 r=%22.7%22%3E%3Cstop offset=%220%22 stop-color=%22%23fffbe0%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%23ffd166%22/%3E%3Cstop offset=%221%22 stop-color=%22%23f08a24%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22glow%22%3E%3Cstop offset=%220%22 stop-color=%22%23ffd980%22 stop-opacity=%22.75%22/%3E%3Cstop offset=%221%22 stop-color=%22%23ffb84d%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx=%228.5%22 cy=%229%22 r=%2211%22 fill=%22url(%23glow)%22/%3E%3Cpath class=%22fl%22 d=%22M8.5 1c3.4 4.4 4.2 6.6 4.2 8.6a4.2 4.2 0 0 1-8.4 0C4.300 7.600 5.600 5.700 8.500 1Z%22 fill=%22url(%23fire)%22/%3E%3Cpath d=%22M8.500 12v3%22 stroke=%22%233a2519%22 stroke-width=%221.200%22/%3E%3Cpath d=%22M4.500 15.500q4-2 8 0V36h-8Z%22 fill=%22url(%23wax)%22/%3E%3Cpath d=%22M5 17q-.4 5 .6 7 1 .8 1.100-1.200l.1-5Z%22 fill=%22%23fff%22 opacity=%22.7%22/%3E%3Cpath d=%22M1 36h15l-2 3.500H3Z%22 fill=%22url(%23brass)%22/%3E%3C/svg%3E") center/contain no-repeat; }
+.wz-cost i.d{ width:calc(12*var(--k)); height:calc(16*var(--k)); background-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 17 23%22%3E%3Cdefs%3E%3C/defs%3E%3Cpath d=%22M8.500 1C14 9 16 12 16 15.500a7.500 7 0 0 1-15 0C1 12 3 9 8.500 1Z%22 fill=%22%23a5c63f%22 stroke=%22%231c2608%22 stroke-width=%221%22/%3E%3Cpath d=%22M5 12q-2 4 .5 6.500%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%221.600%22 opacity=%22.65%22 stroke-linecap=%22round%22/%3E%3C/svg%3E"); }
+.wz-cost b{ font:700 calc(15*var(--k))/1 var(--wz-ui); margin-right:calc(3*var(--k)); }
 
-.card-art{
-  margin:0 12px 8px; height:94px; border-radius:4px;
-  background-size:cover; background-position:center;
-  border:1px solid rgba(0,0,0,0.2);
-  display:flex; align-items:center; justify-content:center;
-  background-color: rgba(0,0,0,0.06);
-  color: rgba(0,0,0,0.25);
-  font-family: var(--font-display); font-size:13px;
-  background-image:
-    repeating-linear-gradient(135deg, rgba(0,0,0,0.03) 0 8px, transparent 8px 16px);
-}
+/* stats: altijd Body, Mind, Soul van boven naar beneden; een streepje = deze stat ontbreekt */
+.wz-stats{ display:flex; flex-direction:column; align-items:center; gap:calc(2*var(--k)); }
+.wz-stats span{ min-width:calc(19*var(--k)); height:calc(19*var(--k)); padding:0 calc(3*var(--k)); display:grid; place-items:center; border-radius:99px; background:var(--sc); border:calc(1*var(--k)) solid rgba(255,255,255,.65); color:#fff; font:700 calc(12.5*var(--k))/1 var(--wz-ui); }
+.wz-stats .b{ --sc:var(--wz-body); } .wz-stats .m{ --sc:var(--wz-mind); } .wz-stats .s{ --sc:var(--wz-soul); }
+.wz-stats span.no{ background:rgba(16,11,8,.72); border-color:var(--sc); color:var(--wz-soft); }
+.wz-stats span.mod{ outline:calc(1.5*var(--k)) solid #fff; }
 
-.card-keyword-line{
-  margin:0 12px 4px; font-size:12.5px; line-height:1.3;
-}
-.card-text{
-  margin:0 12px 6px; font-size:12.5px; line-height:1.45;
-  white-space:pre-wrap; flex:1; min-height:40px;
-}
-.card-flavor{
-  margin:0 12px 8px; font-size:11px; font-style:italic; color:#5a4a34;
-  border-top:1px solid rgba(0,0,0,0.15); padding-top:6px;
-}
-.card-stats{
-  display:flex; justify-content:center; gap:10px; margin-top:auto; padding:6px 10px 2px;
-}
-.card-phase-strip{
-  margin:8px 12px 0; padding:4px 8px; text-align:center;
-  font-family: var(--font-display); font-size:10px; letter-spacing:1.4px;
-  text-transform:uppercase; font-weight:bold; color:#2c2318;
-  border-radius:3px; box-shadow: 0 1px 2px rgba(0,0,0,0.25);
-}
-.stat{
-  width:30px; height:30px; border-radius:50%;
-  display:flex; align-items:center; justify-content:center;
-  font-family: var(--font-mono); font-size:12px; font-weight:bold;
-  border:1.5px solid var(--parchment-ink); background: rgba(255,255,255,0.35);
-  flex-direction:column; line-height:1;
-}
-.stat .n{ font-size:12px; }
-.stat .l{ font-size:7px; letter-spacing:0.5px; opacity:0.7; }
+/* --- tegel --- */
+.wz-tile,.wz-play{ --k:1.5px; position:relative; flex:none; display:block; box-sizing:border-box; padding:0; border:0; text-align:left; background:var(--wz-ink); color:var(--wz-ivory); border-radius:calc(6*var(--k));
+  box-shadow:0 0 0 calc(1.5*var(--k)) var(--tc,#c9a24b), 0 0 0 calc(3*var(--k)) #140e0a, 0 calc(4*var(--k)) calc(9*var(--k)) rgba(0,0,0,.6); }
+.wz-tile{ width:calc(112*var(--k)); height:calc(152*var(--k)); }
+.wz-tile .wz-art{ bottom:calc(53*var(--k)); border-radius:calc(6*var(--k)) calc(6*var(--k)) 0 0; }
+.wz-tile .wz-cost{ position:absolute; left:calc(-4*var(--k)); top:calc(-9*var(--k)); z-index:2; }
+.wz-tile .wz-stats{ position:absolute; left:calc(4*var(--k)); bottom:calc(57*var(--k)); z-index:1; }
+.wz-nm{ font:400 calc(14*var(--k))/1.05 var(--wz-title); text-wrap:balance; }
+.wz-tile .wz-nm{ position:absolute; left:0; right:0; bottom:0; height:calc(53*var(--k)); box-sizing:border-box; padding:calc(5*var(--k)) calc(6*var(--k)); background:var(--wz-ink); border-top:calc(2*var(--k)) solid var(--tc,#c9a24b); border-radius:0 0 calc(6*var(--k)) calc(6*var(--k)); overflow:hidden; }
+.wz-nm.long{ font-size:calc(12*var(--k)); line-height:1; }
+.wz-tile .wz-nm small{ position:absolute; left:calc(6*var(--k)); right:calc(4*var(--k)); bottom:calc(5*var(--k)); font:500 calc(11*var(--k))/1 var(--wz-ui); color:var(--wz-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
-/* Kleine "thumbnail"-weergave van een kaart (o.a. collectie-grid, sidebar-hover) */
-.card-thumb{
-  width:200px; height:279px; overflow:hidden; position:relative;
-  cursor:pointer; border-radius:10px;
-  transition: transform .12s;
-  flex-shrink:0;
-}
-.card-thumb:hover{ transform: translateY(-4px); }
-.card-thumb::after{
-  content:""; position:absolute; inset:0; border-radius:10px;
-  box-shadow: 0 8px 18px rgba(0,0,0,0.45);
-  pointer-events:none;
-}
-.card-thumb .card-frame{
-  width:280px; min-height:390px;
-  transform: scale(0.7143);
-  transform-origin: top left;
-}
+/* --- in het spel --- */
+.wz-play{ width:calc(106*var(--k)); height:calc(134*var(--k)); }
+.wz-play .wz-nm{ position:absolute; left:0; right:0; bottom:0; display:flex; align-items:flex-end; min-height:calc(34*var(--k)); padding:calc(20*var(--k)) calc(6*var(--k)) calc(6*var(--k)) calc(30*var(--k)); font-size:calc(13.5*var(--k)); text-shadow:0 1px 2px #000; background:linear-gradient(transparent,rgba(10,7,5,.92) 55%); border-radius:0 0 calc(6*var(--k)) calc(6*var(--k)); }
+.wz-play .wz-nm.long{ font-size:calc(11.5*var(--k)); }
+.wz-play .wz-stats{ position:absolute; left:calc(-5*var(--k)); bottom:calc(-4*var(--k)); width:calc(30*var(--k)); z-index:2; }
+.wz-play .wz-stats span{ min-width:calc(17*var(--k)); height:calc(17*var(--k)); font-size:calc(11.5*var(--k)); border:0; } .wz-play .wz-stats span.no{ border:calc(1*var(--k)) solid var(--sc); }
+.wz-play .wz-stats span.main{ min-width:calc(30*var(--k)); height:calc(30*var(--k)); padding:0 calc(5*var(--k)); font-size:calc(18*var(--k)); border:calc(2*var(--k)) solid var(--wz-ivory); box-shadow:0 2px 5px rgba(0,0,0,.6); }
 
-@media (max-width: 420px){
-  .card-thumb{ width:150px; height:209px; }
-  .card-thumb .card-frame{ transform: scale(0.5357); }
-  .pip{ width:33px; height:33px; font-size:15px; }
-}
+/* --- volledige kaart --- */
+.card-frame{ --k:1.28px; position:relative; box-sizing:border-box; width:280px; min-height:390px; display:flex; flex-direction:column; text-align:left; background:var(--wz-ink); color:var(--wz-ivory); border-radius:11px; font-family:var(--wz-ui);
+  box-shadow:0 0 0 2.5px var(--tc,#c9a24b), 0 0 0 5px #140e0a, 0 14px 32px rgba(0,0,0,.55); }
+.card-inner{ flex:1; display:flex; flex-direction:column; position:relative; border-radius:inherit; }
+.card-frame .card-art{ position:relative; inset:auto; flex:none; height:176px; border-radius:11px 11px 0 0; border-bottom:3px solid var(--tc,#c9a24b); }
+.card-frame .wz-cost{ position:absolute; left:-7px; top:-11px; z-index:2; }
+.card-frame .card-stats{ position:absolute; left:8px; top:78px; z-index:1; align-items:flex-start; gap:4px; }
+.card-stats .stat{ display:flex; align-items:center; gap:6px; font:500 12.5px/1 var(--wz-ui); color:#fff; text-shadow:0 1px 3px #000, 0 0 6px #000; }
+.card-stats .stat > span{ text-shadow:none; min-width:27px; height:27px; font-size:17px; border-width:1.5px; }
+.card-name-banner{ margin:12px 14px 2px; font:400 22px/1.08 var(--wz-title); text-wrap:balance; overflow-wrap:break-word; }
+.card-type-ribbon{ margin:0 14px 10px; font:500 13px/1.25 var(--wz-ui); color:var(--wz-soft); }
+.card-keyword-line{ margin:0 14px 4px; font-size:15px; line-height:1.35; }
+.card-text{ margin:0 14px 10px; font-size:15px; line-height:1.38; white-space:pre-wrap; overflow-wrap:break-word; }
+.card-flavor{ margin:auto 14px 12px; padding-top:9px; font:italic 400 13.5px/1.35 var(--wz-title); color:var(--wz-soft); border-top:1px solid rgba(239,230,209,.2); white-space:pre-wrap; }
+.card-phase-strip{ margin:auto 0 0; padding:5px 14px 6px; font:400 13px/1 var(--wz-title); color:#2c2318; border-radius:0 0 11px 11px; } .card-flavor + .card-phase-strip{ margin-top:0; }
+.card-frame.empty{ align-items:center; justify-content:center; color:var(--wz-soft); font-size:14px; }
 
-/* Zwevende hover-preview (o.a. gebruikt in de deck-tabel en de arena),
-   eenmalig aan <body> gehangen door showCardPreview() in card-render.js. */
-#card-hover-preview{
-  position:fixed; z-index:6000; pointer-events:none; display:none;
-  filter: drop-shadow(0 12px 26px rgba(0,0,0,0.6));
-}
+/* Kaartje in een raster (collectie, deckbuilder): zweeft op bij aanwijzen */
+.card-thumb{ position:relative; flex-shrink:0; cursor:pointer; border-radius:9px; transition:transform .12s; }
+.card-thumb:hover{ transform:translateY(-4px); }
+@media (max-width:420px){ .card-thumb .wz-tile{ --k:1.3px; } }
+
+/* Zwevende mouse-over, eenmalig aan <body> gehangen door showCardPreview() */
+#card-hover-preview{ position:fixed; z-index:6000; pointer-events:none; display:none; filter:drop-shadow(0 12px 26px rgba(0,0,0,.6)); }
+.card-preview-note{ width:280px; margin-top:12px; padding:7px 10px; border-radius:6px; background:rgba(20,14,10,.94); color:var(--wz-soft); font:500 13px/1.35 var(--wz-ui); }
 
 /* ---------- Keywords uit de spelregels (ROADMAP 3.1, shared/rules-glossary.js) ---------- */
-.card-text .kw, .card-keyword-line .kw{ border-bottom:1px dotted currentColor; cursor:help; }
-.card-with-kw{ display:flex; align-items:flex-start; gap:8px; }
-.kw-legend{
-  width:210px; display:flex; flex-direction:column; gap:5px; flex-shrink:0;
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-.kw-legend-item{
-  background: rgba(20,17,12,0.94); color:#efe6cf; border:1px solid rgba(212,175,55,0.55);
-  border-radius:6px; padding:5px 8px; box-shadow:0 4px 12px rgba(0,0,0,0.45);
-}
-.kw-legend-term{ font-weight:700; font-size:12px; color:#e8c766; display:flex; justify-content:space-between; gap:6px; }
-.kw-legend-sec{ font-weight:400; font-size:10px; color:#a89a78; }
-.kw-legend-text{ font-size:11px; line-height:1.35; margin-top:2px; }
-.kw-legend-more{ font-size:10px; color:#a89a78; padding-left:4px; }
+.card-text .kw,.card-keyword-line .kw{ border-bottom:1px dotted currentColor; cursor:help; }
+.card-with-kw{ display:flex; align-items:flex-start; gap:14px; }
+.kw-legend{ width:220px; display:flex; flex-direction:column; gap:6px; flex-shrink:0; font-family:var(--wz-ui); }
+.kw-legend-item{ background:rgba(20,14,10,.95); color:var(--wz-ivory); border:1px solid rgba(201,162,75,.55); border-radius:6px; padding:6px 9px; box-shadow:0 4px 12px rgba(0,0,0,.45); }
+.kw-legend-term{ display:flex; justify-content:space-between; gap:6px; font:400 16px/1.1 var(--wz-title); color:#f0d591; }
+.kw-legend-sec{ font:500 12px/1.2 var(--wz-ui); color:#b9ad8f; }
+.kw-legend-text{ font-size:13.5px; line-height:1.3; margin-top:3px; }
+.kw-legend-more{ font-size:12.5px; color:#b9ad8f; padding-left:4px; }

@@ -67,6 +67,7 @@ function aiSettle(sim){
     const a = sim.arena;
     if (a.gameOver || !a.stack || !a.stack.length) return;
     const top = a.stack[a.stack.length - 1];
+    if (top.isRest) return; // de stand vlak voor de beurt eindigt
     const sig = a.stack.length + ":" + top.instanceId + ":" + top.priorityWith;
     if (top.isDamage) sim.engine.takeStackDamage(null, top.instanceId, top.damageType === "untyped" ? "body" : null);
     else if (top.isInflict) sim.engine.takeStackInflict(null, top.instanceId);
@@ -87,6 +88,18 @@ function aiScoreAction(arena, pi, action, findCard){
     return aiEvaluate(sim.arena, pi, findCard);
   } catch (e){
     return -Infinity;
+  }
+}
+
+// Score als deze Burden gediscard wordt (zoals bij END TURN), met de gevolgen.
+function aiScoreDiscard(arena, pi, instanceId, findCard){
+  const sim = aiClone(arena, findCard), hand = sim.arena.players[pi].hand;
+  try {
+    sim.engine.pushBurdenToStack(pi, hand.splice(hand.findIndex(x => x.instanceId === instanceId), 1)[0], { silent: true });
+    aiSettle(sim);
+    return aiEvaluate(sim.arena, pi, findCard);
+  } catch (e){
+    return Infinity;
   }
 }
 
@@ -136,8 +149,7 @@ function decideAiStep(ctx){
   if (!legal.length) return null;
 
   if (arena.readyCheck){
-    const p = arena.players[pi];
-    const hasDestiny = (p.hand || []).some(ci => { const c = findCard(ci.cardId); return c && c.type === "Destiny"; });
+    const hasDestiny = botHasDestinyToPlace(arena, pi, findCard);
     return hasDestiny ? { kind: "placeDestinies" } : { kind: "ready" };
   }
 
@@ -146,7 +158,9 @@ function decideAiStep(ctx){
 
   const stack = arena.stack || [];
   const resolve = legal.find(a => a.kind === "resolve");
-  const plays = aiPruneCasts(legal.filter(a => a.kind === "cast" || a.kind === "attack" || a.kind === "ability"), pi, arena);
+  // Burdens apart: pas als er niets beters te spelen is (hieronder).
+  const isBurden = (a) => { const ci = arena.players[pi].hand.find(x => x.instanceId === a.instanceId), c = ci && findCard(ci.cardId); return !!c && c.type === "Burden"; };
+  const plays = aiPruneCasts(legal.filter(a => (a.kind === "cast" && !isBurden(a)) || a.kind === "attack" || a.kind === "ability"), pi, arena);
 
   // Schade of Inflict op zichzelf: nemen (bij schade zonder type het beste type), tenzij een reactie (bv. een Hex die de
   // schade voorkomt) beter uitkomt.
@@ -160,7 +174,8 @@ function decideAiStep(ctx){
 
   // Priority op de stack: doorgeven/resolven, tenzij een reactie beter uitkomt.
   if (resolve){
-    const passScore = aiScoreAction(arena, pi, resolve, findCard);
+    // Past hij op een Rest, dan is de beurt voorbij; vergelijk reacties met de stand van nu.
+    const passScore = stack[stack.length - 1].isRest ? aiEvaluate(arena, pi, findCard) : aiScoreAction(arena, pi, resolve, findCard);
     let best = resolve, bs = passScore;
     plays.forEach(a => { const s = aiScoreAction(arena, pi, a, findCard); if (s > bs + 0.01){ bs = s; best = a; } });
     return best;
@@ -172,14 +187,22 @@ function decideAiStep(ctx){
     let best = null, bs = base + 0.01;
     plays.forEach(a => { const s = aiScoreAction(arena, pi, a, findCard); if (s > bs){ bs = s; best = a; } });
     if (best) return best;
+    // Een Burden die hij straks zou discarden: uitspelen als dat beter uitkomt dan de straf te dragen.
+    botBurdensAtRisk(arena.players[pi], findCard, ctx.engine.handKeepIds(pi).length).forEach(ci => {
+      if (best) return;
+      const play = legal.find(a => a.kind === "cast" && a.instanceId === ci.instanceId);
+      if (play && aiScoreAction(arena, pi, play, findCard) > aiScoreDiscard(arena, pi, ci.instanceId, findCard) + 0.01) best = play;
+    });
+    if (best) return best;
     const ends = legal.filter(a => a.kind === "endTurn");
     if (!ends.length) return null;
     const want = aiShieldChoice(arena, pi);
-    return ends.find(a => a.shieldKey === want) || ends[0];
+    const order = botHandOrder(arena.players[pi], findCard);
+    return Object.assign({}, ends.find(a => a.shieldKey === want) || ends[0], order ? { handOrder: order } : {});
   }
 
   // Andere momenten (bv. een Hex zonder dat er iets op de stack ligt): enkel spelen als het duidelijk beter is.
-  if (plays.length){
+  if (plays.length && !restPending(stack)){
     const base = aiEvaluate(arena, pi, findCard);
     let best = null, bs = base + 0.5;
     plays.forEach(a => { const s = aiScoreAction(arena, pi, a, findCard); if (s > bs){ bs = s; best = a; } });

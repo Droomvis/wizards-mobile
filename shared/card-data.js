@@ -670,6 +670,18 @@ function normalizeStatic(raw){
   return out;
 }
 
+// Waarschuwingen voor de kaart zelf (niet voor één effect). Zoneregel (auteur 2026-12-15): een Manifestation of Destiny mag enkel in een
+// zone liggen waarvoor ze een stat heeft; 0 telt, leeg niet. Zonder stats is ze dus onspeelbaar.
+function cardIssues(card){
+  const issues = [];
+  if (!card) return issues;
+  const empty = (v) => v === "" || v === null || v === undefined;
+  if ((card.type === "Manifestation" || card.type === "Destiny") && empty(card.body) && empty(card.mind) && empty(card.soul)){
+    issues.push(`Geen stats: een ${card.type} mag enkel in een zone liggen waarvoor ze een stat heeft, dus deze kaart kan nergens liggen. Vul Body, Mind of Soul in (0 mag ook).`);
+  }
+  return issues;
+}
+
 // Waarschuwingen voor één static (lege lijst = volledig werkend).
 function staticIssues(s){
   const issues = [];

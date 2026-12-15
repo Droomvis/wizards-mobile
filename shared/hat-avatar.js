@@ -1,25 +1,20 @@
 /* =========================================================================
-   hat-avatar.js — gedeelde module voor de procedurale wizard-hoed-avatar.
+   hat-avatar.js — de hoed van elke speler: config, opslag, medaillon en editor. De hoed zelf tekent hat-model.js (3D, three.js).
 
-   Verantwoordelijk voor:
-   - De procedurale hoed-tekening zelf (poort van Unsorted/wizard_hat_generator.html)
-   - Het bepalen van een hoed-config per gebruiker (Drive-cache -> lokale
-     draft -> deterministisch-uit-naam gegenereerd -> default)
-   - Het bolvormige avatar-"bubbel"-element (hoed + naam eronder) dat overal
-     waar vroeger "Ingelogd als X" stond getoond wordt
-   - De customizer-overlay (sliders + live preview) om de hoed aan te passen
-   - Synchroniseren van de hoed-config. Sinds council fase C (2026-12-06) via de actie hatSave naar
-     wizards-council.json (zie saveToDrive); de tekst hieronder beschrijft de oude weg (fallback). Dit
-     gebeurt via hetzelfde "onbekende velden blijven bewaard"-mechanisme dat
-     cardbuilder.html al gebruikt (zie driveUnknownFields aldaar) — er is
-     dus GEEN wijziging aan de Google Apps Script-backend nodig, een nieuw
-     top-level veld "hats" wordt gewoon mee opgeslagen en teruggegeven.
+   - Een config per gebruiker: Drive (hats in wizards-council.json) -> lokale draft -> afgeleid uit de naam.
+   - Het medaillon met de naam eronder (drive-bar), en renderCircle voor elk ander canvas (arena, council).
+   - De editor (openCustomizer): sleep om te draaien, toverwoord, voorbeelden, kleuren en schuivers.
 
-   Gebruik (kort):
-     <script src="shared/hat-avatar.js"></script>
-     HatAvatar.setHats(data.hats);                    // na een fetch/sync
-     HatAvatar.renderBubble(el, username, {password}); // in plaats van tekst
+   Gebruik:
+     <script src="shared/three.min.js"></script><script src="shared/hat-model.js"></script><script src="shared/hat-avatar.js"></script>
+     HatAvatar.setHats(data.hats);                     // na een fetch/sync
+     HatAvatar.renderBubble(el, username, {password});
      HatAvatar.openCustomizer({ username, password, onSave });
+
+   Config (versie 2, 2026-12-15): { v: 2, seed, primary, band, accent, en de 13 maten uit RANGES }.
+   Opslag: het Apps Script (hatSave) bewaart per hoed zeven gehele getallen (seed, hue, hatHeight, brimWidth, bend, folds, raggedness). packConfig
+   legt een v2-config daarin vast, unpack haalt ze terug; zo hoeft het script niet opnieuw uitgerold te worden. Een oude hoed (versie 1, dezelfde
+   zeven velden met hun echte betekenis) wordt bij het lezen vertaald (fromLegacy). clampConfig neemt elk van de drie vormen aan.
    ========================================================================= */
 
 const HatAvatar = (function () {
@@ -28,75 +23,102 @@ const HatAvatar = (function () {
   const LOCAL_DRAFT_PREFIX = "wizards_hat_draft_v1_";
   const HATS_CACHE_KEY = "wizards_hats_cache_v1"; // fallback cache, beste-poging tussen modules/tabs
 
-  const DEFAULT_CONFIG = {
-    seed: 42069,
-    hue: 280,
-    hatHeight: 380,
-    brimWidth: 350,
-    bend: 100,
-    folds: 4,
-    raggedness: 30
-  };
-
+  // [min, max, stap] van elke maat, zoals in de generator.
   const RANGES = {
-    seed: [1, 99999],
-    hue: [0, 360],
-    hatHeight: [200, 500],
-    brimWidth: [250, 500],
-    bend: [-250, 250],
-    folds: [0, 8],
-    raggedness: [0, 80]
+    height: [1.6, 4.8, 0.05], crownRadius: [0.65, 1.35, 0.02], taperCurve: [0.55, 1.65, 0.02], tipBend: [0, 2.35, 0.02], tipTwist: [-3.5, 3.5, 0.05], crumple: [0, 1, 0.02],
+    brimWidth: [0.35, 2.1, 0.02], brimWave: [0, 0.55, 0.01], brimTilt: [-0.35, 0.45, 0.01], bandHeight: [0.06, 0.42, 0.01],
+    patternDensity: [0, 1, 0.02], fabricSheen: [0.15, 0.98, 0.02], sparkles: [0, 120, 1]
   };
+  const NUM_KEYS = Object.keys(RANGES), COLOR_KEYS = ["primary", "band", "accent"];
+  const DEFAULT_CONFIG = { v: 2, seed: 0, primary: "#241744", band: "#581c87", accent: "#fbbf24", height: 3.15, crownRadius: 0.96, taperCurve: 0.92, tipBend: 0.85, tipTwist: 0.95,
+    crumple: 0.36, brimWidth: 1.18, brimWave: 0.16, brimTilt: 0.06, bandHeight: 0.18, patternDensity: 0.65, fabricSheen: 0.68, sparkles: 55 };
 
-  // ---------- Config helpers ----------
+  // ---------- Config ----------
+
+  const unit = (k) => k === "sparkles" ? 1 : 0.01; // zo fijn wordt een maat bewaard
+  const isLegacy = (c) => !!c && c.v !== 2 && ("hue" in c || "hatHeight" in c || "bend" in c);
 
   function clampConfig(cfg) {
-    const out = Object.assign({}, DEFAULT_CONFIG, cfg || {});
-    Object.keys(RANGES).forEach((k) => {
-      const [min, max] = RANGES[k];
-      let v = Number(out[k]);
-      if (!isFinite(v)) v = DEFAULT_CONFIG[k];
-      out[k] = Math.min(max, Math.max(min, v));
+    let c = cfg || {};
+    if (isLegacy(c)) c = Number(c.hue) >= PACK_MARK ? unpackConfig(c) : fromLegacy(c);
+    const out = { v: 2, seed: Number.isFinite(Number(c.seed)) ? Number(c.seed) >>> 0 : 0 };
+    COLOR_KEYS.forEach((k) => { out[k] = /^#[0-9a-f]{6}$/i.test(c[k]) ? c[k].toLowerCase() : DEFAULT_CONFIG[k]; });
+    NUM_KEYS.forEach((k) => {
+      const [min, max] = RANGES[k], v = c[k] === undefined || c[k] === null ? NaN : Number(c[k]);
+      out[k] = +(Math.round(Math.min(max, Math.max(min, isFinite(v) ? v : DEFAULT_CONFIG[k])) / unit(k)) * unit(k)).toFixed(2);
     });
     return out;
   }
 
-  function randomConfig() {
-    return clampConfig({
-      seed: Math.floor(Math.random() * 99999) + 1,
-      hue: Math.floor(Math.random() * 360),
-      hatHeight: Math.floor(Math.random() * 300) + 200,
-      brimWidth: Math.floor(Math.random() * 250) + 250,
-      bend: Math.floor(Math.random() * 500) - 250,
-      folds: Math.floor(Math.random() * 9),
-      raggedness: Math.floor(Math.random() * 80)
-    });
+  // Zeven gehele getallen, elk onder 2^53: hue = merkteken + stof + band, hatHeight = accent + fonkels, de rest telkens vier maten van 10 bits.
+  const PACK_MARK = Math.pow(2, 49), PACK_FIELDS = ["brimWidth", "bend", "folds"];
+  const colorInt = (hex) => parseInt(hex.slice(1), 16), colorHex = (n) => "#" + n.toString(16).padStart(6, "0");
+  function packConfig(config) {
+    const c = clampConfig(config), q = (k) => Math.round((c[k] - RANGES[k][0]) / unit(k));
+    const out = { seed: c.seed, hue: PACK_MARK + colorInt(c.primary) * 16777216 + colorInt(c.band), hatHeight: colorInt(c.accent) * 1024 + q("sparkles"), raggedness: 2 };
+    PACK_FIELDS.forEach((f, i) => { out[f] = NUM_KEYS.slice(i * 4, i * 4 + 4).reduce((n, k) => n * 1024 + q(k), 0); });
+    return out;
+  }
+  function unpackConfig(p) {
+    const colors = Number(p.hue) - PACK_MARK, rest = Number(p.hatHeight), put = (k, n) => { out[k] = RANGES[k][0] + n * unit(k); };
+    const out = { v: 2, seed: Number(p.seed), primary: colorHex(Math.floor(colors / 16777216)), band: colorHex(colors % 16777216), accent: colorHex(Math.floor(rest / 1024)) };
+    put("sparkles", rest % 1024);
+    PACK_FIELDS.forEach((f, i) => { let n = Number(p[f]); NUM_KEYS.slice(i * 4, i * 4 + 4).reverse().forEach((k) => { put(k, n % 1024); n = Math.floor(n / 1024); }); });
+    return out;
   }
 
-  // Deterministische "default hoed" op basis van de gebruikersnaam, zodat
-  // spelers die nog nooit iets customised hebben toch elk een herkenbaar
-  // eigen hoedje krijgen i.p.v. allemaal exact dezelfde default.
   function hashString(str) {
     let h = 2166136261;
-    for (let i = 0; i < str.length; i++) {
-      h ^= str.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
     return h >>> 0;
   }
+  function seededRandom(seed) { // mulberry32
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function hslToHex(h, s, l) {
+    s /= 100; l /= 100;
+    const a = s * Math.min(l, 1 - l), k = (n) => (n + h / 30) % 12;
+    const f = (n) => Math.round((l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))) * 255).toString(16).padStart(2, "0");
+    return "#" + f(0) + f(8) + f(4);
+  }
 
-  function configFromUsername(username) {
-    const name = (username || "wizard").trim().toLowerCase() || "wizard";
-    const h = hashString(name);
-    // Verdeel de hash-bits over de verschillende parameters.
-    const seed = 1 + (h % 99999);
-    const hue = (h >>> 8) % 360;
-    const hatHeight = 200 + ((h >>> 4) % 301);
-    const brimWidth = 250 + ((h >>> 12) % 251);
-    const bend = -250 + ((h >>> 16) % 501);
-    const folds = (h >>> 20) % 9;
-    const raggedness = (h >>> 24) % 81;
-    return clampConfig({ seed, hue, hatHeight, brimWidth, bend, folds, raggedness });
+  // Een volledige hoed uit een getal: dezelfde trekkingen, in dezelfde volgorde, als de generator (applySeededParameters).
+  function configFromSeed(seed) {
+    const rng = seededRandom(seed), c = { v: 2, seed: seed >>> 0 };
+    c.height = 2 + rng() * 2.3; c.crownRadius = 0.82 + rng() * 0.34; c.taperCurve = 0.68 + rng() * 0.72; c.tipBend = 0.25 + rng() * 1.75; c.tipTwist = -2.4 + rng() * 4.8;
+    c.crumple = 0.12 + rng() * 0.74; c.brimWidth = 0.72 + rng() * 1.15; c.brimWave = 0.04 + rng() * 0.38; c.brimTilt = -0.18 + rng() * 0.42; c.bandHeight = 0.11 + rng() * 0.22;
+    c.patternDensity = rng() > 0.15 ? 0.25 + rng() * 0.75 : 0; c.fabricSheen = 0.32 + rng() * 0.6; c.sparkles = Math.floor(20 + rng() * 90);
+    const hue = Math.floor(rng() * 360), sat = 38 + Math.floor(rng() * 42), light = 13 + Math.floor(rng() * 15);
+    c.primary = hslToHex(hue, sat, light);
+    c.band = hslToHex((hue + (rng() > 0.5 ? 35 : -35) + 360) % 360, Math.min(85, sat + 15), light + 12);
+    const gold = [42, 48, 195, 145, 285, 35][Math.floor(rng() * 6)] + Math.floor((rng() - 0.5) * 16);
+    c.accent = hslToHex((gold + 360) % 360, 82 + Math.floor(rng() * 15), 60 + Math.floor(rng() * 14));
+    return clampConfig(c);
+  }
+  // Een toverwoord geeft altijd dezelfde hoed; enkel cijfers = het getal zelf.
+  function configFromWord(word) {
+    const w = String(word || "").trim();
+    return configFromSeed(/^\d{1,10}$/.test(w) ? Number(w) >>> 0 : hashString(w || "ARCANE-0001"));
+  }
+  function randomConfig() { return configFromSeed(Math.floor(Math.random() * 4294967296)); }
+  // Wie nog nooit een hoed koos, krijgt er een uit zijn naam.
+  function configFromUsername(username) { return configFromWord("hoed van " + ((username || "").trim().toLowerCase() || "wizard")); }
+
+  // Een oude hoed (versie 1) in het nieuwe model: zelfde kleuren, hoogte, rand en buigrichting.
+  function fromLegacy(old) {
+    const n = (k, d, min, max) => { const v = Number(old[k]); return Math.min(max, Math.max(min, isFinite(v) ? v : d)); };
+    const seed = n("seed", 1, 1, 99999), hue = n("hue", 280, 0, 360), bend = n("bend", 100, -250, 250), rag = n("raggedness", 30, 0, 80) / 80, folds = n("folds", 4, 0, 8) / 8;
+    return Object.assign(configFromSeed(seed), {
+      height: 2 + (n("hatHeight", 380, 200, 500) - 200) / 300 * 2.3, brimWidth: 0.72 + (n("brimWidth", 350, 250, 500) - 250) / 250 * 1.15,
+      tipBend: 0.2 + Math.abs(bend) / 250 * 1.6, tipTwist: bend < 0 ? 2.8 : 0.35, crumple: 0.1 + folds * 0.35 + rag * 0.4, brimWave: 0.04 + rag * 0.32,
+      primary: hslToHex(hue % 360, 45, 26), band: hslToHex((hue + 160) % 360, 50, 27), accent: "#e0b64a"
+    });
   }
 
   // ---------- Lokale opslag ----------
@@ -195,245 +217,33 @@ const HatAvatar = (function () {
     return configFromUsername(key);
   }
 
-  // ---------- Procedurale tekening (poort van wizard_hat_generator.html) ----------
-  // Werkt intern altijd op een virtueel 800x800 canvas, ongeacht de
-  // uiteindelijke weergavegrootte (die wordt later geschaald) — zo blijven
-  // lijndiktes, sparkle-groottes etc. verhoudingsgewijs identiek aan het
-  // origineel, ongeacht of dit voor een klein bolletje of het grote
-  // customizer-canvas gebruikt wordt.
+  // ---------- Tekenen ----------
 
-  function drawHatScene(ctx, cfg) {
-    const W = 800, H = 800;
-    let currentSeed = cfg.seed | 0;
-
-    function seededRandom() {
-      let t = (currentSeed += 0x6d2b79f5);
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    }
-    function randomRange(min, max) {
-      return min + seededRandom() * (max - min);
-    }
-    function drawSparkle(x, y, size) {
-      ctx.fillStyle = "#fff";
-      ctx.beginPath();
-      ctx.moveTo(x, y - size);
-      ctx.quadraticCurveTo(x, y, x + size, y);
-      ctx.quadraticCurveTo(x, y, x, y + size);
-      ctx.quadraticCurveTo(x, y, x - size, y);
-      ctx.quadraticCurveTo(x, y, x, y - size);
-      ctx.fill();
-    }
-
-    const hue = cfg.hue;
-    const height = cfg.hatHeight;
-    const brim = cfg.brimWidth;
-    const bend = cfg.bend;
-    const numFolds = cfg.folds;
-    const raggedness = cfg.raggedness;
-
-    const cx = W / 2;
-    const cy = H - 150;
-
-    const mainColor = `hsl(${hue}, 40%, 35%)`;
-    const highlightColor = `hsl(${hue}, 45%, 45%)`;
-    const shadowColor = `hsl(${hue}, 50%, 15%)`;
-    const darkOutline = `hsl(${hue}, 60%, 8%)`;
-    const bandColor = `hsl(${(hue + 160) % 360}, 50%, 25%)`;
-
-    ctx.lineJoin = "round";
-    ctx.lineCap = "round";
-
-    // 1. Achterste rand
-    ctx.fillStyle = shadowColor;
-    ctx.strokeStyle = darkOutline;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    let backPoints = 12;
-    ctx.moveTo(cx - brim / 2, cy);
-    for (let i = 1; i <= backPoints; i++) {
-      let t = i / backPoints;
-      let angle = Math.PI + t * Math.PI;
-      let r = brim / 2 + (seededRandom() - 0.5) * raggedness;
-      let x = cx + Math.cos(angle) * r;
-      let y = cy + Math.sin(angle) * (r * 0.25) + (seededRandom() - 0.5) * (raggedness * 0.5);
-      ctx.lineTo(x, y);
-    }
-    ctx.lineTo(cx + brim / 2, cy);
-    ctx.fill();
-    ctx.stroke();
-
-    // 2. Kegel-lichaam
-    const tipX = cx + bend;
-    const tipY = cy - height;
-
-    let leftCp1X = cx - brim / 3.5 - randomRange(0, raggedness);
-    let leftCp1Y = cy - height * 0.3;
-    let leftCp2X = tipX - bend * 0.3 - randomRange(0, raggedness * 1.5);
-    let leftCp2Y = tipY + height * 0.3;
-
-    let rightCp1X = tipX + bend * 0.3 + randomRange(0, raggedness * 1.5);
-    let rightCp1Y = tipY + height * 0.3;
-    let rightCp2X = cx + brim / 3.5 + randomRange(0, raggedness);
-    let rightCp2Y = cy - height * 0.3;
-
-    ctx.beginPath();
-    ctx.moveTo(cx - brim / 3, cy);
-    ctx.bezierCurveTo(leftCp1X, leftCp1Y, leftCp2X, leftCp2Y, tipX, tipY);
-    ctx.bezierCurveTo(rightCp1X, rightCp1Y, rightCp2X, rightCp2Y, cx + brim / 3, cy);
-    ctx.quadraticCurveTo(cx, cy + 25 + randomRange(-raggedness / 3, raggedness / 3), cx - brim / 3, cy);
-
-    let coneGrad = ctx.createLinearGradient(cx - brim / 2, 0, cx + brim / 2, 0);
-    coneGrad.addColorStop(0, mainColor);
-    coneGrad.addColorStop(0.3, highlightColor);
-    coneGrad.addColorStop(0.8, mainColor);
-    coneGrad.addColorStop(1, shadowColor);
-
-    ctx.fillStyle = coneGrad;
-    ctx.fill();
-    ctx.stroke();
-
-    // 3. Plooien
-    ctx.strokeStyle = shadowColor;
-    for (let i = 0; i < numFolds; i++) {
-      let t = 0.15 + seededRandom() * 0.7;
-      let foldY = cy - height * t;
-      let foldX = cx + bend * (t * t);
-      let fWidth = (brim / 2.5) * (1 - t);
-
-      ctx.lineWidth = 3 + seededRandom() * 5;
-      ctx.beginPath();
-
-      let startX = foldX - fWidth + randomRange(-raggedness / 2, raggedness / 2);
-      let startY = foldY + randomRange(-raggedness, raggedness);
-      let endX = foldX + fWidth + randomRange(-raggedness / 2, raggedness / 2);
-      let endY = foldY + randomRange(-raggedness, raggedness);
-
-      let cpX = foldX + randomRange(-20, 20);
-      let cpY = foldY + 20 + randomRange(0, raggedness);
-
-      ctx.moveTo(startX, startY);
-      ctx.quadraticCurveTo(cpX, cpY, endX, endY);
-      ctx.stroke();
-
-      ctx.strokeStyle = highlightColor;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(startX, startY - 4);
-      ctx.quadraticCurveTo(cpX, cpY - 4, endX, endY - 4);
-      ctx.stroke();
-      ctx.strokeStyle = shadowColor;
-    }
-
-    // 4. Hoedenband
-    let bandWidth = brim / 3;
-    ctx.fillStyle = bandColor;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(cx - bandWidth, cy - 5);
-    ctx.quadraticCurveTo(cx, cy + 20 + randomRange(-5, 5), cx + bandWidth, cy - 5);
-    ctx.lineTo(cx + bandWidth * 0.9, cy - 35 + randomRange(-10, 10));
-    ctx.quadraticCurveTo(cx, cy - 10 + randomRange(-5, 5), cx - bandWidth * 0.9, cy - 35 + randomRange(-10, 10));
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // 5. Gesp
-    let bWidth = 35 + randomRange(-5, 10);
-    let bHeight = 30 + randomRange(-5, 5);
-    let bX = cx - bWidth / 2 + randomRange(-15, 15);
-    let bY = cy - 25;
-
-    ctx.strokeStyle = "#d4af37";
-    ctx.lineWidth = 6;
-    ctx.strokeRect(bX, bY, bWidth, bHeight);
-    ctx.fillStyle = darkOutline;
-    ctx.fillRect(bX + bWidth / 2 - 2, bY, 4, bHeight);
-
-    // 6. Voorste rand
-    let brimGrad = ctx.createRadialGradient(cx, cy, brim / 4, cx, cy, brim / 2);
-    brimGrad.addColorStop(0, mainColor);
-    brimGrad.addColorStop(1, shadowColor);
-
-    ctx.fillStyle = brimGrad;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(cx - brim / 2, cy);
-
-    let frontSegments = 16;
-    for (let i = 1; i <= frontSegments; i++) {
-      let t = i / frontSegments;
-      let angle = t * Math.PI;
-      let r = brim / 2 + randomRange(-raggedness, raggedness);
-      let x = cx - Math.cos(angle) * r;
-      let y = cy + Math.sin(angle) * (r * 0.3) + randomRange(-raggedness / 2, raggedness / 2);
-      ctx.lineTo(x, y);
-    }
-    ctx.quadraticCurveTo(cx, cy + 15, cx - brim / 2, cy);
-    ctx.fill();
-    ctx.stroke();
-
-    // Sprankels
-    let numSparkles = Math.floor(randomRange(2, 8));
-    for (let i = 0; i < numSparkles; i++) {
-      drawSparkle(cx + randomRange(-brim / 1.5, brim / 1.5), cy - randomRange(0, height * 1.1), randomRange(2, 6));
-    }
+  // Zonder WebGL: een platte hoed in dezelfde kleuren, met dezelfde hoogte en buigrichting.
+  function drawFlatHat(ctx, cfg, size) {
+    const s = size / 100, side = Math.cos(cfg.tipTwist) < 0 ? -1 : 1, tipX = 50 + side * cfg.tipBend * 12, tipY = 58 - cfg.height * 9, b = 24 + cfg.brimWidth * 9;
+    ctx.save(); ctx.scale(s, s); ctx.fillStyle = cfg.primary;
+    ctx.beginPath(); ctx.ellipse(50, 72, b, 9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(29, 71); ctx.quadraticCurveTo(44, 46, tipX, tipY); ctx.quadraticCurveTo(58, 46, 71, 71); ctx.quadraticCurveTo(50, 79, 29, 71); ctx.fill();
+    ctx.strokeStyle = cfg.band; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(31, 67); ctx.quadraticCurveTo(50, 75, 69, 67); ctx.stroke();
+    ctx.strokeStyle = cfg.accent; ctx.lineWidth = 1.8; ctx.strokeRect(46, 67.5, 8, 7); ctx.restore();
   }
 
-  // Render de hoed op een vierkant canvas-element, geschaald vanuit de
-  // interne 800x800 werkruimte. Vult een gradient-achtergrond zodat het er
-  // ook als klein bolletje meteen "af" uitziet (zelfde stijl als de
-  // bestaande council-avatars).
+  function backdrop(ctx, size) {
+    const g = ctx.createRadialGradient(size * 0.5, size * 0.42, size * 0.05, size * 0.5, size * 0.5, size * 0.56);
+    g.addColorStop(0, "#b98f4a"); g.addColorStop(0.55, "#6d4a22"); g.addColorStop(1, "#2a1a0d");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, size, size);
+  }
+
+  // Het medaillon: vult elk vierkant canvas, hoe klein ook. opts.circleBg === false: zonder achtergrond.
   function renderCircle(canvasEl, config, opts) {
-    opts = opts || {};
-    const cfg = clampConfig(config);
-    const size = canvasEl.width; // canvas moet vierkant zijn, width==height
-    const ctx = canvasEl.getContext("2d");
-    ctx.clearRect(0, 0, size, size);
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
-    ctx.clip();
-
-    if (opts.circleBg !== false) {
-      const bgGrad = ctx.createLinearGradient(0, 0, size, size);
-      bgGrad.addColorStop(0, "#3d2c10");
-      bgGrad.addColorStop(1, "#221808");
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, size, size);
-    }
-
-    const off = document.createElement("canvas");
-    off.width = 800;
-    off.height = 800;
-    const octx = off.getContext("2d");
-    drawHatScene(octx, cfg);
-
-    ctx.drawImage(off, 0, 0, 800, 800, 0, 0, size, size);
-    ctx.restore();
-  }
-
-  // Groot, niet-cirkelvormig canvas zoals in de originele generator —
-  // gebruikt in de customizer voor een duidelijke live-preview.
-  function renderFull(canvasEl, config) {
-    const cfg = clampConfig(config);
-    const w = canvasEl.width, h = canvasEl.height;
-    const ctx = canvasEl.getContext("2d");
-    ctx.clearRect(0, 0, w, h);
-    ctx.save();
-    const bg = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w / 2);
-    bg.addColorStop(0, "#3a3a4a");
-    bg.addColorStop(1, "#111");
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
-
-    const off = document.createElement("canvas");
-    off.width = 800;
-    off.height = 800;
-    drawHatScene(off.getContext("2d"), cfg);
-    ctx.drawImage(off, 0, 0, 800, 800, 0, 0, w, h);
+    const cfg = clampConfig(config), size = canvasEl.width, ctx = canvasEl.getContext("2d");
+    ctx.clearRect(0, 0, size, size); ctx.save();
+    ctx.beginPath(); ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2); ctx.clip();
+    if (!opts || opts.circleBg !== false) backdrop(ctx, size);
+    const img = window.HatModel ? HatModel.portrait(cfg) : null;
+    ctx.imageSmoothingQuality = "high";
+    if (img) ctx.drawImage(img, 0, 0, size, size); else drawFlatHat(ctx, cfg, size);
     ctx.restore();
   }
 
@@ -449,14 +259,14 @@ const HatAvatar = (function () {
     // versie), dan de oude weg hieronder.
     if (DriveAuth.councilCall) {
       try {
-        const r = await DriveAuth.councilCall(password, "hatSave", { config: cfg });
+        const r = await DriveAuth.councilCall(password, "hatSave", { config: packConfig(cfg) });
         if (r && r.hats) { setHats(r.hats); return r.hats; }
       } catch (e) {
         if (!/onbekende actie/.test(String(e && (e.driveError || e.message)))) throw e;
       }
     }
     const fresh = await DriveAuth.fetchFullSync(password);
-    const hats = Object.assign({}, fresh.hats || {}, { [username]: cfg });
+    const hats = Object.assign({}, fresh.hats || {}, { [username]: packConfig(cfg) });
     const payload = Object.assign({}, fresh, { hats });
     const res = await DriveAuth.postSave(password, payload);
     const data = await res.json().catch(() => ({}));
@@ -490,8 +300,7 @@ const HatAvatar = (function () {
     }
 
     const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
+    canvas.width = canvas.height = size * Math.min(3, Math.ceil(window.devicePixelRatio || 1));
     canvas.className = "hat-avatar-circle";
     canvas.style.width = size + "px";
     canvas.style.height = size + "px";
@@ -530,22 +339,30 @@ const HatAvatar = (function () {
 
   // ---------- Customizer overlay ----------
 
-  let customizerEl = null;
+  let customizerEl = null, customizerFrame = 0;
 
   function closeCustomizer() {
+    cancelAnimationFrame(customizerFrame);
     if (customizerEl && customizerEl.parentNode) customizerEl.parentNode.removeChild(customizerEl);
     customizerEl = null;
   }
 
-  const SLIDER_DEFS = [
-    { key: "seed", label: "Zaadgetal" },
-    { key: "hue", label: "Kleur (Hue)" },
-    { key: "hatHeight", label: "Hoogte kegel" },
-    { key: "brimWidth", label: "Breedte rand" },
-    { key: "bend", label: "Buiging" },
-    { key: "folds", label: "Kreukels" },
-    { key: "raggedness", label: "Organische misvorming" }
+  const GROUPS = [
+    ["Kegel", { height: "Hoogte", crownRadius: "Breedte", taperCurve: "Bolling", tipBend: "Doorhangen", tipTwist: "Draaiing van de punt", crumple: "Kreukels" }],
+    ["Rand en band", { brimWidth: "Breedte van de rand", brimWave: "Golving", brimTilt: "Helling", bandHeight: "Hoogte van de band" }],
+    ["Stof en magie", { patternDensity: "Sterren en zegels", fabricSheen: "Dofheid", sparkles: "Fonkels" }]
   ];
+  const COLORS = { primary: "Stof", band: "Band", accent: "Versiering" };
+  const PRESETS = {
+    "Aartsmagiër": { word: "ARCHMAGE-IX", height: 3.45, crownRadius: 0.98, taperCurve: 0.88, tipBend: 0.72, tipTwist: 0.65, crumple: 0.25, brimWidth: 1.32, brimWave: 0.14, brimTilt: 0.08, bandHeight: 0.22,
+      patternDensity: 0.85, fabricSheen: 0.52, sparkles: 85, primary: "#1e1b4b", band: "#7e22ce", accent: "#fbbf24" },
+    "Moerasheks": { word: "BOG-ROOT-13", height: 2.85, crownRadius: 1.04, taperCurve: 1.15, tipBend: 1.65, tipTwist: -1.45, crumple: 0.82, brimWidth: 1.48, brimWave: 0.42, brimTilt: -0.14, bandHeight: 0.14,
+      patternDensity: 0.2, fabricSheen: 0.92, sparkles: 24, primary: "#1f2d24", band: "#3f2e21", accent: "#84cc16" },
+    "Sterrenkijker": { word: "NEBULA-STAR-01", height: 3.85, crownRadius: 0.92, taperCurve: 0.78, tipBend: 1.15, tipTwist: 2.15, crumple: 0.18, brimWidth: 1.25, brimWave: 0.18, brimTilt: 0.12, bandHeight: 0.2,
+      patternDensity: 1, fabricSheen: 0.42, sparkles: 115, primary: "#0f172a", band: "#1d4ed8", accent: "#38bdf8" },
+    "Haagtovenaar": { word: "THISTLE-404", height: 2.25, crownRadius: 1.02, taperCurve: 1.28, tipBend: 1.35, tipTwist: 0.85, crumple: 0.74, brimWidth: 0.86, brimWave: 0.32, brimTilt: -0.06, bandHeight: 0.16,
+      patternDensity: 0.35, fabricSheen: 0.88, sparkles: 35, primary: "#3b2316", band: "#7c2d12", accent: "#f59e0b" }
+  };
 
   function openCustomizer(options) {
     options = options || {};
@@ -555,84 +372,76 @@ const HatAvatar = (function () {
 
     const overlay = document.createElement("div");
     overlay.className = "hat-modal-overlay";
-
     const card = document.createElement("div");
     card.className = "hat-modal-card";
-
+    card.setAttribute("role", "dialog"); card.setAttribute("aria-modal", "true"); card.setAttribute("aria-label", "Je hoed");
     card.innerHTML =
-      '<div class="hat-modal-header">' +
-      '<h2>🧙 Pas je hoed aan</h2>' +
-      '<button type="button" class="hat-modal-close" title="Sluiten">✕</button>' +
-      "</div>" +
       '<div class="hat-modal-body">' +
-      '<div class="hat-modal-preview"><canvas class="hat-modal-canvas" width="260" height="260"></canvas></div>' +
-      '<div class="hat-modal-controls"></div>' +
-      "</div>" +
-      '<div class="hat-modal-footer">' +
-      '<button type="button" class="btn hat-modal-random">🎲 Willekeurig</button>' +
-      '<div class="hat-modal-spacer"></div>' +
-      '<button type="button" class="btn hat-modal-cancel">Annuleren</button>' +
-      '<button type="button" class="btn primary hat-modal-save">Opslaan</button>' +
-      "</div>";
-
+      '<div class="hat-modal-stage"><canvas class="hat-modal-canvas" width="560" height="560" role="img" aria-label="Voorbeeld van je hoed"></canvas>' +
+      '<canvas class="hat-modal-mini" width="112" height="112" aria-hidden="true"></canvas><p class="hat-modal-hint">Sleep om te draaien</p></div>' +
+      '<div class="hat-modal-side"><h2>Je hoed</h2>' +
+      '<form class="hat-modal-word"><label>Toverwoord<input type="text" maxlength="40" spellcheck="false" autocomplete="off" placeholder="Typ een woord"></label>' +
+      '<button type="submit" class="btn">Tover</button><button type="button" class="btn hat-modal-random">Verras me</button></form>' +
+      '<div class="hat-modal-presets">' + Object.keys(PRESETS).map((n) => '<button type="button" class="btn" data-preset="' + n + '">' + n + "</button>").join("") + "</div>" +
+      '<div class="hat-modal-colors">' + Object.keys(COLORS).map((k) => '<label><input type="color" data-color="' + k + '">' + COLORS[k] + "</label>").join("") + "</div>" +
+      '<div class="hat-modal-controls">' + GROUPS.map((g, i) => "<details" + (i ? "" : " open") + "><summary>" + g[0] + "</summary>" +
+        Object.keys(g[1]).map((k) => "<label>" + g[1][k] + '<input type="range" data-num="' + k + '" min="' + RANGES[k][0] + '" max="' + RANGES[k][1] + '" step="' + RANGES[k][2] + '"></label>').join("") + "</details>").join("") + "</div>" +
+      '<div class="hat-modal-footer"><button type="button" class="btn hat-modal-cancel">Annuleren</button>' +
+      '<button type="button" class="btn primary hat-modal-save">Opslaan</button></div></div></div>';
     overlay.appendChild(card);
     document.body.appendChild(overlay);
     customizerEl = overlay;
 
-    const previewCanvas = card.querySelector(".hat-modal-canvas");
-    const controlsWrap = card.querySelector(".hat-modal-controls");
-
-    function redraw() {
-      renderFull(previewCanvas, working);
+    const $ = (q) => card.querySelector(q), stage = $(".hat-modal-canvas"), word = $(".hat-modal-word input");
+    let miniTimer = 0;
+    function changed(fromInput) {
+      working = clampConfig(working);
+      if (!fromInput) {
+        card.querySelectorAll("[data-num]").forEach((el) => { el.value = working[el.dataset.num]; });
+        card.querySelectorAll("[data-color]").forEach((el) => { el.value = working[el.dataset.color]; });
+      }
+      clearTimeout(miniTimer); miniTimer = setTimeout(() => { if (customizerEl === overlay) renderCircle($(".hat-modal-mini"), working); }, 120);
     }
-
-    SLIDER_DEFS.forEach((def) => {
-      const [min, max] = RANGES[def.key];
-      const group = document.createElement("div");
-      group.className = "hat-control-group";
-      group.innerHTML =
-        '<label>' + escapeHtml(def.label) + ' <span class="hat-val-display"></span></label>' +
-        '<input type="range" min="' + min + '" max="' + max + '" step="1">';
-      const input = group.querySelector("input");
-      const valSpan = group.querySelector(".hat-val-display");
-      input.value = working[def.key];
-      valSpan.textContent = working[def.key];
-      input.addEventListener("input", () => {
-        working = Object.assign({}, working, { [def.key]: Number(input.value) });
-        valSpan.textContent = input.value;
-        redraw();
-      });
-      controlsWrap.appendChild(group);
+    card.addEventListener("input", (e) => {
+      const d = e.target.dataset; if (!d.num && !d.color) return;
+      working = Object.assign({}, working, d.num ? { [d.num]: Number(e.target.value) } : { [d.color]: e.target.value }); changed(true);
     });
+    $(".hat-modal-word").addEventListener("submit", (e) => { e.preventDefault(); if (word.value.trim()) { working = configFromWord(word.value); changed(); } });
+    $(".hat-modal-random").addEventListener("click", () => { working = randomConfig(); word.value = String(working.seed); changed(); });
+    card.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
+      const p = PRESETS[b.dataset.preset]; working = Object.assign({ v: 2, seed: hashString(p.word) }, p); word.value = ""; changed();
+    }));
 
-    redraw();
-
-    card.querySelector(".hat-modal-random").addEventListener("click", () => {
-      working = randomConfig();
-      // Herteken sliders + preview
-      const inputs = controlsWrap.querySelectorAll("input[type=range]");
-      const spans = controlsWrap.querySelectorAll(".hat-val-display");
-      SLIDER_DEFS.forEach((def, i) => {
-        inputs[i].value = working[def.key];
-        spans[i].textContent = working[def.key];
-      });
-      redraw();
-    });
+    // Het grote voorbeeld: draait traag, tot je het zelf vastneemt.
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches, t0 = performance.now();
+    let turn = 0, tilt = 0, hold = null, spin = !still, last = t0;
+    const sctx = stage.getContext("2d");
+    function frame(now) {
+      if (customizerEl !== overlay) return;
+      if (spin && !hold) turn += (now - last) * 0.0004;
+      last = now;
+      const img = window.HatModel && HatModel.live(working, { turn, tilt, time: still ? 0 : (now - t0) / 1000, size: stage.width });
+      backdrop(sctx, stage.width);
+      if (img) sctx.drawImage(img, 0, 0); else drawFlatHat(sctx, working, stage.width);
+      customizerFrame = requestAnimationFrame(frame);
+    }
+    stage.addEventListener("pointerdown", (e) => { hold = { x: e.clientX, y: e.clientY, turn, tilt }; spin = false; stage.setPointerCapture(e.pointerId); });
+    stage.addEventListener("pointermove", (e) => { if (hold) { turn = hold.turn + (e.clientX - hold.x) * 0.01; tilt = Math.max(-0.3, Math.min(0.9, hold.tilt + (e.clientY - hold.y) * 0.006)); } });
+    ["pointerup", "pointercancel"].forEach((t) => stage.addEventListener(t, () => { hold = null; }));
+    changed();
+    customizerFrame = requestAnimationFrame(frame);
 
     function close() {
       closeCustomizer();
       if (options.onClose) options.onClose();
     }
+    $(".hat-modal-cancel").addEventListener("click", close);
+    overlay.addEventListener("pointerdown", (e) => { if (e.target === overlay) close(); });
+    overlay.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
+    word.focus({ preventScroll: true });
 
-    card.querySelector(".hat-modal-close").addEventListener("click", close);
-    card.querySelector(".hat-modal-cancel").addEventListener("click", close);
-    overlay.addEventListener("click", (e) => {
-      if (e.target === overlay) close();
-    });
-
-    card.querySelector(".hat-modal-save").addEventListener("click", async () => {
-      const saveBtn = card.querySelector(".hat-modal-save");
-      const original = saveBtn.textContent;
+    $(".hat-modal-save").addEventListener("click", async () => {
+      const saveBtn = $(".hat-modal-save");
 
       // Nog geen bevestigde gebruikersnaam (login-scherm): enkel lokaal
       // bewaren als "pending" draft, wordt na inloggen automatisch
@@ -654,8 +463,6 @@ const HatAvatar = (function () {
         } catch (e) {
           alert("Kon de hoed niet naar Drive wegschrijven: " + (e && e.message ? e.message : e));
         }
-        saveBtn.disabled = false;
-        saveBtn.textContent = original;
       }
 
       closeCustomizer();
@@ -679,7 +486,9 @@ const HatAvatar = (function () {
     RANGES,
     clampConfig,
     randomConfig,
+    configFromWord,
     configFromUsername,
+    packConfig,
     getLocalDraft,
     setLocalDraft,
     getPendingDraft,
@@ -690,7 +499,6 @@ const HatAvatar = (function () {
     setHatInCache,
     getConfig,
     renderCircle,
-    renderFull,
     saveToDrive,
     renderBubble,
     openCustomizer,

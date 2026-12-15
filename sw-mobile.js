@@ -14,7 +14,7 @@
    het script de regel ongemoeid.
    ========================================================================= */
 
-const CACHE_NAME = "wizards-mobile-shell-v30"; // publiceer.ps1 verhoogt dit nummer bij elke publicatie (geschiedenis: git log van GitWiz)
+const CACHE_NAME = "wizards-mobile-shell-v31"; // publiceer.ps1 verhoogt dit nummer bij elke publicatie (geschiedenis: git log van GitWiz)
 const SHELL_FILES = [
   "./Wizards_Mobile.html",
   "./manifest.webmanifest",
@@ -23,9 +23,19 @@ const SHELL_FILES = [
   "./shared/card-render.js",
   "./shared/card-editor.js",
   "./shared/card-filters.js",
+  "./shared/three.min.js",
+  "./shared/hat-model.js",
   "./shared/hat-avatar.js",
   "./shared/drive-auth.js",
   "./shared/card-render.css",
+  "./shared/theme.css",
+  "./shared/fonts.css",
+  "./shared/fonts/alegreya-sans-latin-400-normal.woff2",
+  "./shared/fonts/alegreya-sans-latin-400-italic.woff2",
+  "./shared/fonts/alegreya-sans-latin-500-normal.woff2",
+  "./shared/fonts/alegreya-sans-latin-700-normal.woff2",
+  "./shared/fonts/im-fell-dw-pica-latin-400-normal.woff2",
+  "./shared/fonts/im-fell-dw-pica-latin-400-italic.woff2",
   "./shared/card-editor.css",
   "./shared/hat-avatar.css",
   "./shared/login-overlay.css"

@@ -9,8 +9,11 @@
    turn- en rest-triggers), de reactieve wachtrij, het nemen van schade/Burdens van de
    stack, de Minion-Attack en generieke abilities.
 
-   Wat hier NIET zit: DOM, popups, drag & drop, tabbladen, multiplayer-transport,
-   en de flow van casten/resolven/beurten (die blijft voorlopig in arena.html).
+   Sinds 2.4 ook het beurtverloop en legalActions/performAction, en sinds 2026-12-15 ALLE spelregels: de engine
+   controleert zelf beurt, priority, kosten, zone en doelwit, ook als de UI dat niet doet.
+   Wat hier NIET zit: DOM, popups, drag & drop, tabbladen en multiplayer-transport. De arena toont en geeft door.
+   Vrije ingrepen (tellers, vrij verplaatsen, schudden ...) zijn geen zetten: die zitten apart in engine.manual en worden
+   onder "Volledige regels" geweigerd tot iemand de correcties aanzet (setCorrections).
 
    Gebruik: const engine = createGameEngine(env);  met env =
      getArena()        -> de huidige arena-state (mag niet gecachet worden: arena.html vervangt ze soms)
@@ -51,6 +54,9 @@ function createGameEngine(env){
   const renderArenaBoard = () => env.render();
   // Standaard weigering: de UI toont title/reason als melding (zonder reason: stil negeren).
   const refuse = (title, reason) => ({ ok: false, title: title, reason: reason });
+  // Dwingt deze partij de regels af? (instelling enforceCastLegality; aan bij "Volledige regels", uit bij "Handmatig")
+  const rulesOn = () => { ensureArenaSettings(); return !!(A() && A().settings && A().settings.enforceCastLegality); };
+  const NOT_STARTED = "Het spel is nog niet gestart — wacht tot beide spelers Ready zijn.";
 
   const DAMAGE_TYPE_LABELS = { body: "Body", mind: "Mind", soul: "Soul" };
   const DAMAGE_TYPE_ICONS = { body: "🛡️", mind: "🧠", soul: "👻" };
@@ -979,6 +985,12 @@ function createGameEngine(env){
       if (!card){ logAction(`⚠️ "${label}": CreateToken niet toegepast — geen token-kaart gekozen`, "direct-skip"); return; }
       let zone = (eff && eff.tokenZone) || "sameZone";
       if (zone === "sameZone") zone = isInPlayZone(extra.sourceZone) ? extra.sourceZone : "inPlayBody";
+      // Zoneregel (2026-12-15): past de token niet in die zone, dan in de eerste zone waarvoor ze wel een stat heeft.
+      if (!cardFitsZone(card, zone)){
+        const fits = zonesForCard(card);
+        if (!fits.length){ logAction(`⚠️ "${label}": CreateToken niet toegepast — ${checkZoneForCard(card, zone).reason}`, "direct-skip"); return; }
+        zone = fits[0];
+      }
       for (let i = 0; i < amount; i++) putTokenIntoPlay(idx, zone, card, label);
     },
     ShuffleDeck(idx, amount, label){
@@ -1432,11 +1444,14 @@ function createGameEngine(env){
   }
   // Hiaat 8b: de eerste passende PreventDamage van de geraakte Wizard verbruiken. "opponents" = enkel schade die
   // veroorzaakt werd door een andere speler dan wie de bescherming speelde. Geeft { prevented, label }.
-  function consumePrevention(entry){
-    const list = lingeringList();
-    const i = list.findIndex(l => l.kind === "prevent" && !l.targetInstanceId && l.targetIdx === entry.targetIdx
+  function preventionIndexFor(entry){
+    return lingeringList().findIndex(l => l.kind === "prevent" && !l.targetInstanceId && l.targetIdx === entry.targetIdx
       && (!l.damageType || l.damageType === "any" || l.damageType === entry.damageType)
       && (l.from !== "opponents" || entry.casterIdx !== l.ownerIdx));
+  }
+  function consumePrevention(entry){
+    const list = lingeringList();
+    const i = preventionIndexFor(entry);
     if (i < 0) return { prevented: 0, label: "" };
     const l = list[i];
     const dmg = Math.max(0, parseInt(entry.amount, 10) || 0);
@@ -1921,6 +1936,31 @@ function createGameEngine(env){
     return res;
   }
 
+  // Wat gebeurt er als het doelwit deze schade NU neemt? Enkel berekenen, niets wijzigen (voor de UI). Zelfde volgorde als
+  // takeStackDamage: vervangen, blokkeren, prevent, algemene vermindering, schild, banish.
+  // Geeft { amount, replacedBy: [namen], blocked, blockers, prevented, reduced, absorbed, banishes } of null.
+  function previewStackDamage(entryId){
+    const entry = A() && (A().stack || []).find(e => e && e.isDamage && e.instanceId === entryId);
+    const target = entry ? A().players[entry.targetIdx] : null;
+    if (!target) return null;
+    const amount = Math.max(0, parseInt(entry.amount, 10) || 0);
+    const res = { amount, replacedBy: [], blocked: 0, blockers: [], prevented: 0, reduced: 0, absorbed: 0, banishes: 0 };
+    if (entry.targetCardRef) return res;
+    const ids = (entry.blockers || []).map(r => r.instanceId);
+    res.blockers = stackDamageBlockCandidates(entryId).filter(c => ids.includes(c.ref.instanceId));
+    if (amount > 0) res.replacedBy = damageReplacers(entry.targetIdx, entry.damageType).map(r => r.card.name || "(naamloos)");
+    if (res.replacedBy.length) return res;
+    res.blocked = res.blockers.reduce((sum, c) => sum + c.value, 0);
+    let left = Math.max(0, amount - res.blocked);
+    const pi = preventionIndexFor(entry);
+    if (pi >= 0){ const l = lingeringList()[pi]; res.prevented = l.amount === "all" ? left : Math.min(left, Math.max(0, parseInt(l.amount, 10) || 0)); left -= res.prevented; }
+    res.reduced = Math.min(left, damageReduction()); left -= res.reduced;
+    const shieldKey = { body: "bodyShield", mind: "mindShield", soul: "soulShield" }[entry.damageType];
+    if (A().settings && A().settings.shieldEffects && shieldKey) res.absorbed = Math.min(left, Math.max(0, parseInt(target.counters[shieldKey], 10) || 0));
+    res.banishes = left - res.absorbed;
+    return res;
+  }
+
   // Klik op "Take X ... damage": enkel op de bovenste stack-entry, enkel door de
   // client van het doelwit (solo-modus: altijd), en enkel als Resolve aanstaat.
   // De entry wordt eerst van de stack gehaald, dus een dubbele klik of een
@@ -2060,6 +2100,9 @@ function createGameEngine(env){
     if (actingIdx !== null && actingIdx !== undefined && actingIdx !== playerIdx){
       return refuse("Attack niet toegestaan", "Je kan enkel aanvallen met je eigen kaarten.");
     }
+    if (rulesOn() && A().readyCheck) return refuse("Attack niet toegestaan", NOT_STARTED);
+    const timing = rulesOn() ? checkActionTiming(A(), playerIdx, card, "attack") : { ok: true };
+    if (!timing.ok) return refuse("Attack niet toegestaan", timing.reason);
     if (instanceSuppressed(ci)) return refuse("Attack niet toegestaan", `Deze kaart heeft geen effecten of abilities (door "${ci.counters.suppressed}").`);
     const damageType = PERMANENT_DAMAGE_STATKEY[zone];
     const attackEffect = damageType ? getEffectiveEffects(card).find(e => e.kind === "activated" && e.isAttack) : null;
@@ -2173,6 +2216,8 @@ function createGameEngine(env){
   function abilityActivationCheck(playerIdx, zone, ci, card, eff){
     const why = abilityUnsupportedReason(eff);
     if (why) return { ok: false, reason: why };
+    const timing = rulesOn() ? checkActionTiming(A(), playerIdx, card, "ability", eff.costs) : { ok: true };
+    if (!timing.ok) return timing;
     // Voorwaarde (Expressietaal Stap 6d): enkel bij het ACTIVEREN getoetst, voor er iets betaald wordt. Geen logregel: de UI
     // roept deze controle ook aan om knoppen aan/uit te zetten.
     if (eff.whenExpr !== undefined && EXPR_SUPPORT.whenExpr){
@@ -2181,6 +2226,38 @@ function createGameEngine(env){
       if (!cond.value) return { ok: false, reason: "Voorwaarde niet voldaan: " + describeExpr(eff.whenExpr, "cond") };
     }
     return canPayCosts(eff.costs, A().players[playerIdx], ci, card, zone, findCard);
+  }
+
+  // Mag deze ability dit doelwit kiezen? (enkel het targetFilter; zonder filter mag alles)
+  function abilityTargetCheck(playerIdx, card, eff, targetRef){
+    if (eff.targetFilter === undefined || !EXPR_SUPPORT.targetFilter || !rulesOn()) return { ok: true, reason: "" };
+    return targetFilterCheck(eff.targetFilter, targetRef, { players: A().players, controllerIdx: playerIdx, findCardFn: findCard, sourceCard: card });
+  }
+  // Alle geldige doelwitten van een ability, als targetRefs: zones, kaarten in play en entries op de stack. [] = geen; een ability
+  // zonder gekozen doelwit geeft [null]. Gebruikt door legalActions en door het keuzevenster van de arena.
+  function abilityTargets(playerIdx, zone, instanceId, abilityIdx){
+    const ci = findInstance(playerIdx, zone, instanceId);
+    const card = ci ? findCard(ci.cardId) : null;
+    const eff = card ? listAbilityEffects(card)[abilityIdx] : null;
+    if (!eff) return [];
+    if (eff.target !== "chosen") return [null];
+    const out = [];
+    const onStack = STACK_ACTION_LIST.includes(eff.action);
+    if (!onStack || eff.action === "PreventDamage") A().players.forEach((tp, tpi) => IN_PLAY_ZONES.forEach(tz => {
+      out.push({ kind: "zone", playerIdx: tpi, zone: tz });
+      (tp[tz] || []).forEach(t => out.push({ kind: "card", playerIdx: tpi, zone: tz, instanceId: t.instanceId }));
+    }));
+    if (onStack) (A().stack || []).filter(e => !e.isRest).forEach(e => out.push({ kind: "stack", instanceId: e.instanceId }));
+    return out.filter(r => abilityTargetCheck(playerIdx, card, eff, r).ok);
+  }
+  // Alle geldige doelwitten van een aanval: null = de Wizard van de tegenstander; met Flying ook de kaarten in dezelfde soort zone.
+  function attackTargets(playerIdx, zone, instanceId){
+    const ci = findInstance(playerIdx, zone, instanceId);
+    const card = ci ? findCard(ci.cardId) : null;
+    if (!card) return [];
+    const opp = otherPlayerIdx(playerIdx);
+    const cards = (card.keywords || []).includes("Flying") ? (A().players[opp][zone] || []) : [];
+    return [null].concat(cards.map(t => ({ kind: "card", playerIdx: opp, zone: zone, instanceId: t.instanceId })));
   }
 
   // Activeert een generieke ability (vanuit de zoom-overlay van een in-play kaart). actingIdx = welke speler
@@ -2194,12 +2271,19 @@ function createGameEngine(env){
     if (actingIdx !== null && actingIdx !== undefined && actingIdx !== playerIdx){
       return refuse("Ability niet toegestaan", "Je kan enkel abilities activeren van je eigen kaarten.");
     }
+    if (rulesOn() && A().readyCheck) return refuse("Ability niet toegestaan", NOT_STARTED);
     if (instanceSuppressed(ci)) return refuse("Ability niet toegestaan", `Deze kaart heeft geen effecten of abilities (door "${ci.counters.suppressed}").`);
     const eff = listAbilityEffects(card)[abilityIdx];
     if (!eff) return { ok: false };
     const check = abilityActivationCheck(playerIdx, zone, ci, card, eff);
     if (!check.ok) return refuse("Ability niet toegestaan", check.reason);
-    if (eff.target === "chosen" && (!targetRef || !A().players[targetRef.playerIdx])) return refuse("Ability niet toegestaan", "Kies eerst een doelwit voor deze ability.");
+    if (eff.target === "chosen"){
+      // Een doelwit op de stack (Counter, Redirect ...) heeft geen playerIdx (hersteld 2026-12-15: werd altijd geweigerd).
+      const known = targetRef && (targetRef.kind === "stack" ? (A().stack || []).some(e => e.instanceId === targetRef.instanceId) : !!A().players[targetRef.playerIdx]);
+      if (!known) return refuse("Ability niet toegestaan", "Kies eerst een doelwit voor deze ability.");
+      const tchk = abilityTargetCheck(playerIdx, card, eff, targetRef);
+      if (!tchk.ok) return refuse("Ongeldig doelwit", `"${card.name || "(naamloos)"}": ${tchk.reason}`);
+    }
     const owner = A().players[playerIdx];
     const paid = payCosts(eff.costs, owner, ci, card, zone, holdCanReady, findCard);
     if (!paid.ok) return refuse("Ability niet toegestaan", paid.reason);
@@ -2311,8 +2395,8 @@ function createGameEngine(env){
   // (kaarten van de andere speler) vuren enkel bij de Rest van END TURN (turnRedux),
   // niet bij de losse Rest-knop. Elke bron-kaart in een in-play zone vuurt, in vaste
   // volgorde; exhausted kaarten tellen mee. Draait op de client die END TURN uitvoert.
-  // phase (2026-11-21): "stack" vuurt de Inflict-effecten (stack-entries, vóór de discard);
-  // "direct" vuurt de directe effecten (Draw/Gain...), aangeroepen NA de discard via de
+  // phase: "all" (2026-12-15) zet elke trigger op de stack, boven de Rest (pushRest). Zonder Rest op de stack in twee delen: "stack" vuurt de
+  // Inflict-effecten (vóór de discard); "direct" vuurt de directe effecten (Draw/Gain...), aangeroepen NA de discard via de
   // afterDiscard-hook van endPlayerTurn. Elke fase vuurt dus precies één keer per END TURN.
   function fireRestTriggers(restingIdx, phase){
     if (!A()) return;
@@ -2323,8 +2407,10 @@ function createGameEngine(env){
         collectRestTriggerSources(A().players, restingIdx, triggerName).forEach(src => {
           const card = findCard(src.ci.cardId);
           if (!card) return;
-          if (phase === "direct") fireDirectTriggerEffects(triggerName, "restEffects", card, src.ownerIdx, { triggeringIdx: restingIdx, sourceRef: { playerIdx: src.ownerIdx, zone: src.zone, instanceId: src.ci.instanceId } });
-          else fireInflictTriggerEffects(triggerName, "restEffects", card, src.ownerIdx, { triggeringIdx: restingIdx, sourceRef: { playerIdx: src.ownerIdx, zone: src.zone, instanceId: src.ci.instanceId } });
+          const ctx = { triggeringIdx: restingIdx, sourceRef: { playerIdx: src.ownerIdx, zone: src.zone, instanceId: src.ci.instanceId } };
+          if (phase === "direct") fireDirectTriggerEffects(triggerName, "restEffects", card, src.ownerIdx, ctx);
+          else fireInflictTriggerEffects(triggerName, "restEffects", card, src.ownerIdx, ctx);
+          if (phase === "all") pushRestTriggers(triggerName, card, src.ownerIdx, ctx);
         });
       });
       // Hiaat 8b: aanhoudende "the next time (target) Wizard rests" (Dreamless Slumber). Een keer, in de directe fase.
@@ -2448,7 +2534,7 @@ function createGameEngine(env){
     if (eff.target === "chosen" && ctx.targetRef && ctx.targetRef.kind === "stack"){
       return st.find(e => e && e.instanceId === ctx.targetRef.instanceId) || null;
     }
-    if (eff.target === "stackTop") return st.length ? st[st.length - 1] : null;
+    if (eff.target === "stackTop") return st.length && !st[st.length - 1].isRest ? st[st.length - 1] : null;
     return null;
   }
   function stackEntryKind(e){
@@ -2461,11 +2547,13 @@ function createGameEngine(env){
   }
   function stackEntryName(e){
     if (e.isDamage) return `${e.amount} ${DAMAGE_TYPE_LABELS[e.damageType] || e.damageType}-schade${e.sourceLabel ? ` van "${e.sourceLabel}"` : ""}`;
-    if (e.isAbility) return `ability van "${e.sourceLabel || "?"}"`;
+    if (e.isRest) return "de Rest";
+    if (e.isAbility) return `${e.isTrigger ? "trigger" : "ability"} van "${e.sourceLabel || "?"}"`;
     const c = e.cardId ? findCard(e.cardId) : null;
     return c ? `"${c.name || "(naamloos)"}"` : (e.sourceLabel ? `"${e.sourceLabel}"` : "een entry");
   }
   function counterFilterMatches(filter, e){
+    if (e.isRest) return false; // rusten is geen spreuk: niet te counteren of om te leiden
     const k = stackEntryKind(e);
     const isCard = !!e.cardId && !e.isDamage && !e.isInflict && !e.isAbility && !e.isConsult;
     switch (filter || "any"){
@@ -2687,6 +2775,7 @@ function createGameEngine(env){
 
   function castFromZone(actingIdx, playerIdx, zone, instanceId, destPlayerIdxForZone, destZone, targetInfo){
     const arena = A();
+    if (actingIdx !== null && actingIdx !== undefined && actingIdx !== playerIdx) return refuse("Cast niet toegestaan", "Je kan enkel je eigen kaarten spelen.");
     // Big bang (Hiaat 7, modi): een kaart met effecten/statics met een `mode` moet een gekozen modus meekrijgen. De UI
     // vraagt dat vooraf; zonder modus weigert de engine en geeft ze de mogelijke modi terug (bot, legalActions).
     {
@@ -2695,22 +2784,68 @@ function createGameEngine(env){
       const modes = castModesOf(mcard);
       if (modes.length > 1 && !(targetInfo && targetInfo.mode)) return Object.assign(refuse("Kies een modus", `"${mcard.name || "(naamloos)"}" heeft meerdere modi.`), { chooseMode: modes });
     }
-    // Expressietaal Stap 7a (besluit V1): het gekozen doelwit moet aan de doelwit-filters van de kaart voldoen.
-    // Hier (en niet enkel in de sleep-code) zodat ook een commando van de gast door de host getoetst wordt.
-    ensureArenaSettings();
-    if (arena.settings.enforceCastLegality){
+    // 2026-12-15: de engine controleert ALLES zelf (vroeger deed enkel de sleep-code van de arena dat): eigen kaart, uit de
+    // hand, beurt/priority/kosten (checkCast), doelwit en zone. Zo telt het ook voor een commando van de gast.
+    if (rulesOn()){
       const castCi = findInstance(playerIdx, zone, instanceId);
       const castCard = castCi ? findCard(castCi.cardId) : null;
+      if (!castCi) return { ok: false };
+      if (zone !== "hand") return refuse("Cast niet toegestaan", "Je kan enkel kaarten uit je hand casten.");
+      if (castCard && (castCard.type === "Destiny" || castCard.type === "Wizard")) return refuse("Cast niet toegestaan", `Een ${castCard.type} kan je niet casten.`);
+      const legal = checkCast(playerIdx, castCi);
+      if (!legal.ok) return refuse("Cast niet toegestaan", legal.reason);
       if (castCard){
         const ref = castTargetRef(castCard, targetInfo, destPlayerIdxForZone, destZone);
+        if (castNeedsTarget(castCard) && !ref) return refuse("Kies een doelwit", `"${castCard.name || "(naamloos)"}" heeft een doelwit nodig: sleep ze op een kaart, een zone of iets op de stack.`);
+        // Expressietaal Stap 7a (besluit V1): het gekozen doelwit moet aan de doelwit-filters van de kaart voldoen.
         const chk = checkCastTargetFilters(castCard, ref, { players: arena.players, controllerIdx: playerIdx, findCardFn: findCard, sourceCard: castCard });
         if (!chk.ok) return refuse("Ongeldig doelwit", `"${castCard.name || "(naamloos)"}": ${chk.reason}`);
+        if (castCard.type === "Manifestation"){
+          const land = manifestationLanding(playerIdx, castCard, destPlayerIdxForZone, destZone, targetInfo);
+          if (!land.ok) return land;
+          if (manifestationPicksTarget(castCard, targetInfo)) targetInfo = Object.assign({}, targetInfo, { landZone: land.zone });
+          else { destPlayerIdxForZone = playerIdx; destZone = land.zone; }
+        }
       }
     }
     const removedCi = removeInstance(playerIdx, zone, instanceId);
     if (!removedCi) return { ok: false };
     castCardToStack(playerIdx, removedCi, destPlayerIdxForZone, destZone, targetInfo);
     return { ok: true };
+  }
+
+  // Heeft deze kaart bij het casten een doelwit nodig? (Een Manifestation niet: die mag ook zonder doelwit in play komen.)
+  function castNeedsTarget(card){
+    return card.type !== "Manifestation" && (card.effects || []).some(e => e && e.kind !== "activated" && e.trigger !== "OnDiscard" && ["chosen", "opponentZone", "allInChosenZone"].includes(e.target));
+  }
+  // Een Manifestation met een OnResolve/OnEnterPlay-effect op "chosen" (Public Debate) die op een KAART gesleept wordt: die kaart is
+  // haar doelwit, niet haar bestemming.
+  function manifestationPicksTarget(card, targetInfo){
+    return !!(card && card.type === "Manifestation" && targetInfo && targetInfo.instanceId && !targetInfo.onStack && targetInfo.playerIdx !== null && targetInfo.playerIdx !== undefined
+      && (card.effects || []).some(e => e && e.kind === "trigger" && CHOSEN_TRIGGERS.includes(e.trigger) && e.target === "chosen"));
+  }
+  // Moet de speler nog een zone kiezen voor deze cast? Geeft de mogelijke zones, of null. De UI vraagt dit voor ze de cast doorstuurt.
+  function castZoneChoice(playerIdx, zone, instanceId, destPlayerIdx, destZone, targetInfo){
+    const ci = findInstance(playerIdx, zone, instanceId);
+    const card = ci ? findCard(ci.cardId) : null;
+    if (!card || card.type !== "Manifestation" || !rulesOn() || !checkCast(playerIdx, ci).ok) return null;
+    return manifestationLanding(playerIdx, card, destPlayerIdx, destZone, targetInfo).chooseZone || null;
+  }
+  // In welke eigen zone landt deze Manifestation? Zoneregel (auteur 2026-12-15): enkel een zone waarvoor ze een stat heeft (0 telt).
+  // Met een doelwit-kaart: de zone van die kolom als dat mag. Past er maar één zone, dan die. Anders weigeren met
+  // chooseZone (de mogelijke zones), zodat de UI kan vragen; het antwoord komt terug als targetInfo.landZone of destZone.
+  function manifestationLanding(casterIdx, card, destPlayerIdx, destZone, targetInfo){
+    const fits = zonesForCard(card);
+    if (!fits.length) return refuse("Geen geldige zone", checkZoneForCard(card, destZone).reason);
+    const picks = manifestationPicksTarget(card, targetInfo);
+    const wanted = (targetInfo && targetInfo.landZone) || destZone;
+    if (!picks && destZone && destPlayerIdx !== null && destPlayerIdx !== undefined && destPlayerIdx !== casterIdx){
+      return refuse("Zone niet toegestaan", "Je speelt een Manifestation altijd in je eigen zones.");
+    }
+    if (wanted && fits.includes(wanted)) return { ok: true, zone: wanted };
+    if (wanted && (!picks || (targetInfo && targetInfo.landZone))) return refuse("Zone niet toegestaan", checkZoneForCard(card, wanted).reason);
+    if (fits.length === 1) return { ok: true, zone: fits[0] };
+    return Object.assign(refuse("Kies een zone", `In welke zone komt "${card.name || "(naamloos)"}"?`), { chooseZone: fits });
   }
 
   function castCardToStack(casterIdx, ci, destPlayerIdxForZone, destZone, targetInfo){
@@ -2764,13 +2899,12 @@ function createGameEngine(env){
     // Hiaat 8d (auteur: Public Debate kiest haar doelwit bij het casten): een Manifestation met een OnResolve-effect op
     // "chosen", gesleept op een kaart van een ANDERE speler, landt in de zone van dezelfde kolom bij de CASTER zelf;
     // de kaart waarop ze gesleept werd is haar doelwit.
-    const manifTargetsCard = isManifestation && targetInfo && targetInfo.instanceId && !targetInfo.onStack
-      && targetInfo.playerIdx !== null && targetInfo.playerIdx !== casterIdx
-      && (card.effects || []).some(e => e && e.kind === "trigger" && CHOSEN_TRIGGERS.includes(e.trigger) && e.target === "chosen");
-    // (2026-12-06: CHOSEN_TRIGGERS i.p.v. enkel OnResolve; Public Debate kiest haar doelwit via OnEnterPlay.)
+    // (2026-12-15: past de kaart niet in die kolom, dan staat de gekozen zone in targetInfo.landZone; zie manifestationLanding.)
+    const landZone = (targetInfo && targetInfo.landZone) || null;
+    const manifTargetsCard = manifestationPicksTarget(card, targetInfo) && (landZone || targetInfo.playerIdx !== casterIdx);
     if (manifTargetsCard && destZone){
       resolveDestPlayerIdx = casterIdx;
-      resolveDestZone = destZone;
+      resolveDestZone = landZone || destZone;
     } else if (isManifestation && destZone && destPlayerIdxForZone !== null){
       resolveDestPlayerIdx = destPlayerIdxForZone;
       resolveDestZone = destZone;
@@ -2842,6 +2976,15 @@ function createGameEngine(env){
     if (entry.isDamage) return; // damage-entries lopen via takeStackDamage(), niet via Resolve
     if (entry.isConsult) return; // consult-entries lopen via de viewer (resolveConsult), niet via Resolve
     if (entry.priorityWith !== playerIdx) return;
+    if (entry.isRest || entry.isTrigger){
+      // Rest en rest-triggers: past de tegenstander, dan gaat het meteen door (wie rust, vroeg het zelf al).
+      logAction(`✅ ${arena.players[playerIdx].name} reageert niet op ${stackEntryName(entry)}`, "resolve-pass");
+      arena.stack.pop();
+      if (entry.isRest) resolveRest(entry); else resolveRestTrigger(entry);
+      saveArena();
+      renderArenaBoard();
+      return;
+    }
     if (entry.isAbility){
       // Activated ability (Stap 7): zelfde priority-flow als een gecaste kaart; bij Resolve door de
       // eigenaar wordt het effect uitgevoerd. De bron-kaart hoeft er niet meer te zijn.
@@ -2906,6 +3049,12 @@ function createGameEngine(env){
     const arena = A();
     if (!arena || !arena.readyCheck) return;
     if (actingIdx !== null && actingIdx !== undefined && actingIdx !== seatIdx) return; // niet je eigen vak
+    // Destinies liggen in play bij het begin van een duel (Spelregels §7); na de start kan het niet meer. Een Destiny zonder stats kan
+    // nergens liggen en houdt niemand tegen.
+    if (!arena.readyCheck.ready[seatIdx] && rulesOn()){
+      const left = arena.players[seatIdx].hand.map(ci => findCard(ci.cardId)).filter(c => c && c.type === "Destiny" && zonesForCard(c).length);
+      if (left.length) return refuse("Leg eerst je Destinies", `Sleep eerst in een van je zones: ${left.map(c => c.name || "(naamloos)").join(", ")}.`);
+    }
     arena.readyCheck.ready[seatIdx] = !arena.readyCheck.ready[seatIdx];
     const p = arena.players[seatIdx];
     logAction(`${p ? p.name : "Speler"} is nu ${arena.readyCheck.ready[seatIdx] ? "Ready" : "aan het voorbereiden"}.`, "misc");
@@ -2938,39 +3087,98 @@ function createGameEngine(env){
     renderArenaBoard();
   }
 
-  function endPlayerTurn(playerIdx, afterDiscard){
+  // Discarden tot de hand-limiet (de eerste kaarten blijven). Burdens gaan op de stack, daarna de OnDiscard-effecten van de rechtstreeks
+  // gediscarde kaarten (Burdens op de stack vuren pas bij hun Resolve).
+  function discardToLimit(playerIdx){
+    const p = A().players[playerIdx], keep = handLimitOf(playerIdx);
+    if (p.hand.length <= keep) return 0;
+    const toDiscard = p.hand.slice(keep);
+    p.hand = p.hand.slice(0, keep);
+    discardCardsWithTriggers(playerIdx, toDiscard);
+    return toDiscard.length;
+  }
+  // Het echte einde van de beurt: wat "dit beurt" duurde vervalt, EndOfTurn vuurt, en de ander begint.
+  function closeTurn(playerIdx){
     const arena = A();
-    if (!arena || arena.turn !== playerIdx) return;
     // Hiaat 8c (auteur): ongebruikte kostverlagingen van deze speler vervallen op het einde van zijn beurt.
     expireLingering("endOfYourTurn", playerIdx);
-    const p = arena.players[playerIdx];
-    const mind = handLimitOf(playerIdx);
-    if (p.hand.length > mind){
-      const toDiscard = p.hand.slice(mind);
-      p.hand = p.hand.slice(0, mind);
-      logAction(`⏭️ ${p.name} beëindigt de beurt — eerste ${mind} kaart(en) in hand behouden, ${toDiscard.length} gediscard`, "turn-end");
-      // Burdens eerst op de stack, daarna de OnDiscard-effecten van de rechtstreeks gediscarde kaarten
-      // (Burdens op de stack vuren pas bij hun Resolve). Sinds Consult-spec C1 in de 
-      discardCardsWithTriggers(playerIdx, toDiscard);
-    } else {
-      logAction(`⏭️ ${p.name} beëindigt de beurt`, "turn-end");
-    }
-    if (typeof afterDiscard === "function") afterDiscard();
-    // EndOfTurn NA de hand-limiet, de OnDiscard-effecten en de directe rest-effecten, vlak voor
-    // de beurtwissel (Effecten-spec vraag 3): een hier getrokken kaart blijft in de hand en is
-    // beschikbaar tijdens de beurt van de tegenstander. Vuurt ook zonder turnRedux.
+    logAction(`⏭️ ${arena.players[playerIdx].name} beëindigt de beurt`, "turn-end");
+    // EndOfTurn vlak voor de beurtwissel (Effecten-spec vraag 3): een hier getrokken kaart blijft in de hand. Vuurt ook zonder turnRedux.
     fireTurnTriggers("EndOfTurn", playerIdx);
     if (typeof statsEndTurn === "function") statsEndTurn(arena); // ROADMAP 2.3: stand aan het einde van de beurt
     saveArena();
     startPlayerTurn(otherPlayerIdx(playerIdx));
   }
-
-  function finishEndTurn(actingIdx, playerIdx, shieldKey){
+  // Zonder stack (Resolve-knoppen uit, of zonder turnRedux): alles in een keer.
+  function endPlayerTurn(playerIdx, afterDiscard){
     const arena = A();
     if (!arena || arena.turn !== playerIdx) return;
-    const ownedEnder = actingIdx;
-    if (ownedEnder !== null && ownedEnder !== playerIdx) return;
+    const n = discardToLimit(playerIdx);
+    if (n) logAction(`🗑️ ${arena.players[playerIdx].name} discardt ${n} kaart(en) tot de hand-limiet`, "turn-end");
+    if (typeof afterDiscard === "function") afterDiscard();
+    closeTurn(playerIdx);
+  }
+
+  // ---------- Rest op de stack (auteur 2026-12-15) ----------
+  // Rusten is een entry onderaan de stack. Erboven komen, in deze volgorde: de triggers "whenever a Wizard rests", en de Burdens die door de
+  // hand-limiet gediscard worden (die handel je dus eerst af). Pas als de Rest zelf resolvet, krijgt de speler zijn schild en Actions, zakt
+  // zijn Spite, en eindigt de beurt. Zo is alles van deze beurt voorbij voor de ander begint, en kan die nog reageren met een Hex.
+  // Entry: { isAbility, isRest, casterIdx, shieldKey, priorityWith }; als isAbility loopt ze overal mee als "geen kaart, geen schade".
+  function pushRest(playerIdx, shieldKey){
+    const p = A().players[playerIdx], name = { bodyShield: "Body", mindShield: "Mind", soulShield: "Soul" }[shieldKey] || shieldKey;
+    A().stack.push({ instanceId: uid(), isAbility: true, isRest: true, sourceLabel: "Rest", effectText: `+1 ${name}-schild, nieuwe Actions, einde van de beurt`,
+      casterIdx: playerIdx, shieldKey, priorityWith: otherPlayerIdx(playerIdx) });
+    logAction(`😴 ${p.name} gaat rusten (${name}-schild)`, "rest");
+    fireRestTriggers(playerIdx, "all");
+    const n = discardToLimit(playerIdx);
+    if (n) logAction(`🗑️ ${p.name} discardt ${n} kaart(en) tot de hand-limiet`, "turn-end");
+    // Aanhoudend "the next time target Wizard rests" (Dreamless Slumber, Frantic Nightmare): meteen, na de discard.
+    if (A().settings.restEffects) reactiveBlock(() => firePlayerEvent("OnRest", playerIdx, {}, { lingeringOnly: true }));
+    saveArena();
+    renderArenaBoard();
+  }
+  function resolveRest(entry){
+    restPlayer(entry.casterIdx, entry.shieldKey);
+    if (A().turn === entry.casterIdx) closeTurn(entry.casterIdx);
+  }
+  // Een rest-trigger als eigen entry: { isAbility, isTrigger, effect, run: { trigger, sourceRef, restingIdx } }. (Inflict had al een eigen entry.)
+  function pushRestTriggers(triggerName, card, ownerIdx, ctx){
+    const said = (String(card.gameText || "").split(/[\n.]/).find(x => /\brests?\b/i.test(x)) || "").trim(); // de zin op de kaart, zoals de speler hem kent
+    getEffectiveEffects(card).filter(e => e.kind === "trigger" && e.trigger === triggerName && e.action !== "Inflict").forEach(eff => {
+      if (!effectActive(eff, { casterIdx: ownerIdx, card, label: card.name || "(naamloos)", trigger: triggerName, sourceRef: ctx.sourceRef, triggeringIdx: ctx.triggeringIdx }).active) return;
+      A().stack.push({ instanceId: uid(), isAbility: true, isTrigger: true, sourceCardId: card.id, sourceLabel: card.name || "(naamloos)", effect: JSON.parse(JSON.stringify(eff)), effectText: said || describeAbilityEffect(eff, ""),
+        casterIdx: ownerIdx, priorityWith: otherPlayerIdx(ownerIdx), targetRef: null, run: { trigger: triggerName, sourceRef: ctx.sourceRef, restingIdx: ctx.triggeringIdx } });
+      logAction(`😴 "${card.name || "(naamloos)"}" reageert op de Rest`, "ability");
+    });
+  }
+  function resolveRestTrigger(entry){
+    const card = findCard(entry.sourceCardId);
+    if (!card) return;
+    const only = Object.assign({}, card, { effects: [entry.effect] });
+    reactiveBlock(() => fireDirectTriggerEffects(entry.run.trigger, "restEffects", only, entry.casterIdx, { triggeringIdx: entry.run.restingIdx, sourceRef: entry.run.sourceRef }));
+  }
+
+  // Mag deze speler nu zijn beurt beëindigen? De UI vraagt dit vóór de schildkeuze. (Spelregels §7; lege stack afgedwongen sinds 2026-12-15.)
+  function checkEndTurn(actingIdx, playerIdx){
+    const arena = A();
+    if (!arena || arena.turn !== playerIdx) return { ok: false };
+    if (actingIdx !== null && actingIdx !== undefined && actingIdx !== playerIdx) return { ok: false };
+    if (restPending(arena.stack)) return refuse("Je rust al", "De beurt eindigt zodra de stack leeg is.");
+    if (rulesOn() && (arena.stack || []).length) return refuse("Beurt nog niet gedaan", "Er ligt nog iets op de stack. Handel dat eerst af.");
+    return { ok: true };
+  }
+
+  function finishEndTurn(actingIdx, playerIdx, shieldKey){
+    const chk = checkEndTurn(actingIdx, playerIdx);
+    if (!chk.ok) return chk;
+    if (rulesOn() && A().settings.turnRedux && !["bodyShield", "mindShield", "soulShield"].includes(shieldKey)) return refuse("Kies een schild", "Bij het rusten vul je één schild aan.");
+    runEndTurn(playerIdx, shieldKey);
+    return { ok: true };
+  }
+
+  function runEndTurn(playerIdx, shieldKey){
     if (shieldKey === null || shieldKey === undefined){ endPlayerTurn(playerIdx); return; }
+    if (A().settings.turnRedux && A().settings.resolveEnabled !== false){ pushRest(playerIdx, shieldKey); return; }
     restPlayer(playerIdx, shieldKey);
     // Rest-triggers (stack-entries) vóór endPlayerTurn: de Burdens uit de hand komen daar
     // bovenop te liggen en worden dus eerst afgehandeld (Inflict-spec vraag 4).
@@ -3058,6 +3266,186 @@ function createGameEngine(env){
     saveArena();
     renderArenaBoard();
   }
+  // Een kaart trekken met een Action (Spelregels §5): enkel in je eigen beurt. Zoals bij casten mag het met iets op de stack als
+  // freeActionSpending aanstaat. De Action tikt Slumber/Temporal af zoals elke Action; een leeg deck schudt eerst de discard.
+  function checkDrawWithAction(actingIdx, playerIdx){
+    const arena = A();
+    if (!arena || !arena.players[playerIdx]) return { ok: false };
+    if (actingIdx !== null && actingIdx !== undefined && actingIdx !== playerIdx) return refuse("Trekken niet toegestaan", "Je kan enkel uit je eigen deck trekken.");
+    if (arena.readyCheck || arena.turn === null || arena.turn === undefined) return refuse("Trekken niet toegestaan", NOT_STARTED);
+    if (arena.turn !== playerIdx) return refuse("Trekken niet toegestaan", "Een kaart trekken met een Action kan enkel in je eigen beurt.");
+    if (restPending(arena.stack)) return refuse("Trekken niet toegestaan", REST_PENDING);
+    if ((arena.stack || []).length && !(arena.settings && arena.settings.freeActionSpending)) return refuse("Trekken niet toegestaan", "Er ligt nog iets op de stack.");
+    const p = arena.players[playerIdx];
+    if ((p.counters.actions || 0) <= 0) return refuse("Trekken niet toegestaan", "Je hebt geen Actions meer.");
+    if (!p.deck.length && p.discard.length <= keepOnShuffleCount(playerIdx)) return refuse("Trekken niet toegestaan", "Je deck en je discard zijn leeg.");
+    return { ok: true };
+  }
+  function drawWithAction(actingIdx, playerIdx){
+    const chk = checkDrawWithAction(actingIdx, playerIdx);
+    if (!chk.ok) return chk;
+    const p = A().players[playerIdx];
+    const spent = spendResources(p, 0, 1, holdCanReady);
+    const n = drawCards(playerIdx, 1);
+    logAction(`🎴 ${p.name} gebruikt een Action om ${n} kaart te trekken` + (spent.tickedCount || spent.readiedCount ? ` (${spent.tickedCount} tijdteller(s) verwerkt, ${spent.readiedCount} kaart(en) ready)` : ""), "draw");
+    reactiveBlock(() => emitReadiedEvents(playerIdx, spent.readied, spent.ticked));
+    fireActionsTaken(playerIdx, 1);
+    saveArena();
+    renderArenaBoard();
+    return { ok: true };
+  }
+
+  // Een Destiny voor beurt 1 in een zone leggen, of naar een andere zone verplaatsen. Gaat niet via de stack en vuurt niets.
+  function checkPlaceDestiny(actingIdx, playerIdx, srcZone, instanceId, destPlayerIdx, destZone){
+    const no = (reason) => refuse("Destiny plaatsen niet toegestaan", reason);
+    if (actingIdx !== null && actingIdx !== undefined && actingIdx !== playerIdx) return no("Je kan enkel je eigen Destinies plaatsen.");
+    if (!A() || !(A().readyCheck || A().turn === null || A().turn === undefined)) return no("Destinies leg je voor de eerste beurt.");
+    if (srcZone !== "hand" && !isInPlayZone(srcZone)) return { ok: false };
+    const ci = findInstance(playerIdx, srcZone, instanceId);
+    const card = ci ? findCard(ci.cardId) : null;
+    if (!card || card.type !== "Destiny") return no("Voor de eerste beurt kan je enkel Destinies plaatsen.");
+    if (destPlayerIdx !== playerIdx || !isInPlayZone(destZone)) return no("Leg je Destiny in een van je eigen zones.");
+    if (rulesOn()){ const z = checkZoneForCard(card, destZone); if (!z.ok) return no(z.reason); }
+    return { ok: true };
+  }
+  function placeDestiny(actingIdx, playerIdx, srcZone, instanceId, destPlayerIdx, destZone){
+    const chk = checkPlaceDestiny(actingIdx, playerIdx, srcZone, instanceId, destPlayerIdx, destZone);
+    if (!chk.ok) return chk;
+    performCardMove(playerIdx, srcZone, instanceId, destPlayerIdx, destZone);
+    return { ok: true };
+  }
+
+  // De volgorde in je hand bepaalt wat je bij END TURN houdt (de eerste kaarten, tot je hand-limiet).
+  // De hele hand in een nieuwe volgorde (bots, vlak voor END TURN: de eerste kaarten blijven). Enkel als het precies dezelfde kaarten zijn.
+  function orderHand(playerIdx, ids){
+    const h = A().players[playerIdx].hand, next = (ids || []).map(id => h.find(ci => ci.instanceId === id));
+    if (next.length !== h.length || next.some(x => !x) || new Set(ids).size !== h.length) return;
+    h.splice(0, h.length, ...next);
+  }
+
+  function moveHandCard(actingIdx, playerIdx, instanceId, insertAt){
+    if (actingIdx !== null && actingIdx !== undefined && actingIdx !== playerIdx) return { ok: false };
+    const hand = A().players[playerIdx].hand;
+    const from = hand.findIndex(ci => ci.instanceId === instanceId);
+    if (from === -1) return { ok: false };
+    const [ci] = hand.splice(from, 1);
+    hand.splice(Math.max(0, Math.min(parseInt(insertAt, 10) || 0, hand.length)), 0, ci);
+    saveArena();
+    renderArenaBoard();
+    return { ok: true };
+  }
+  // Welke handkaarten (instanceIds) blijven bij END TURN in de hand?
+  function handKeepIds(playerIdx){ return A().players[playerIdx].hand.slice(0, handLimitOf(playerIdx)).map(ci => ci.instanceId); }
+
+  // Waar wijst een entry op de stack naartoe? (de pijlen in de arena) Geeft [{ kind: "card"|"zone", playerIdx, zone, instanceId?, type }].
+  //  - schade: de zone van het schadetype bij het doelwit; - een gekozen kaart of zone; - OnResolve-schade op een Wizard.
+  function stackEntryTargets(entry){
+    const arena = A();
+    const ZONE_BY_TYPE = { body: "inPlayBody", mind: "inPlayMind", soul: "inPlaySoul" };
+    const out = [], seen = new Set();
+    const add = (t) => { const key = [t.kind, t.playerIdx, t.zone, t.instanceId || ""].join("|"); if (!seen.has(key)){ seen.add(key); out.push(t); } };
+    if (!entry || entry.isInflict || entry.isAbility || entry.isConsult) return out;
+    if (entry.isDamage){
+      const zone = ZONE_BY_TYPE[entry.damageType];
+      if (zone && arena.players[entry.targetIdx]) add({ kind: "zone", playerIdx: entry.targetIdx, zone: zone, type: entry.damageType });
+      return out;
+    }
+    const card = findCard(entry.cardId);
+    const dmg = card ? getEffectiveEffects(card).filter(e => e.kind === "trigger" && (e.trigger === "OnResolve" || (entry.isDiscardTrigger && e.trigger === "OnDiscard"))
+      && e.action === "Damage" && DAMAGE_TYPE_LIST.includes(e.damageType)) : [];
+    const ref = entry.targetRef;
+    if (ref && arena.players[ref.playerIdx]){
+      if (ref.kind === "card") add({ kind: "card", playerIdx: ref.playerIdx, zone: ref.zone, instanceId: ref.instanceId, type: isInPlayZone(ref.zone) ? PERMANENT_DAMAGE_STATKEY[ref.zone] : null });
+      else if (ref.kind === "zone" && dmg.some(e => e.target === "chosen")) add({ kind: "zone", playerIdx: ref.playerIdx, zone: ref.zone, type: PERMANENT_DAMAGE_STATKEY[ref.zone] });
+    }
+    ensureArenaSettings();
+    if (arena.settings.resolveEffects && entry.casterIdx !== undefined && entry.casterIdx !== null) dmg.forEach(eff => {
+      let idx = null;
+      if (["opponent", "opponentActiveWizard", "opponentZone"].includes(eff.target)) idx = otherPlayerIdx(entry.casterIdx);
+      else if (["controller", "ownActiveWizard"].includes(eff.target)) idx = entry.casterIdx;
+      const zone = ZONE_BY_TYPE[eff.damageType];
+      if (idx !== null && zone && arena.players[idx]) add({ kind: "zone", playerIdx: idx, zone: zone, type: eff.damageType });
+    });
+    return out;
+  }
+
+  // ---------- Vrije ingrepen (2026-12-15) ----------
+  // Geen zetten volgens de regels, maar hulpmiddelen om iets recht te zetten of met de hand te spelen. Altijd toegestaan als de regels
+  // niet afgedwongen worden ("Handmatig"); onder "Volledige regels" enkel met de correcties aan (arena.corrections, voor beide
+  // spelers zichtbaar en in het log). De Wizard-stats en tellers mogen ook nog voor beurt 1 (startwaarden instellen).
+  function manualAllowed(){ return !!A() && (!rulesOn() || !!A().corrections); }
+  function beforeFirstTurn(){ return !!A() && (!!A().readyCheck || A().turn === null || A().turn === undefined); }
+  function setCorrections(actingIdx, on){
+    const arena = A();
+    if (!arena) return { ok: false };
+    if (!!arena.corrections === !!on) return { ok: true };
+    if (on) arena.corrections = true; else delete arena.corrections;
+    const who = (actingIdx === 0 || actingIdx === 1) ? arena.players[actingIdx].name + " zet" : "Vrije";
+    logAction(who.endsWith("zet") ? `🔧 ${who} de vrije correcties ${on ? "AAN" : "uit"}` : `🔧 Vrije correcties ${on ? "AAN" : "uit"}`, "settings");
+    saveArena();
+    renderArenaBoard();
+    return { ok: true };
+  }
+  const manualGate = (fn, alsoBeforeStart) => (...args) => {
+    if (!manualAllowed() && !(alsoBeforeStart && beforeFirstTurn())) return refuse("Niet volgens de regels", "Dit is geen zet. Zet \"🔧 Corrigeren\" aan om iets met de hand recht te zetten.");
+    const r = fn(...args);
+    return (r && r.ok === false) ? r : { ok: true };
+  };
+  function adjustCounter(playerIdx, key, delta){ setCounter(playerIdx, key, (A().players[playerIdx].counters[key] || 0) + delta); }
+  function setCounter(playerIdx, key, value){
+    const c = A().players[playerIdx].counters;
+    if (!Object.prototype.hasOwnProperty.call(c, key)) return { ok: false };
+    c[key] = Math.max(0, parseInt(value, 10) || 0);
+    saveArena();
+    renderArenaBoard();
+  }
+  function inflictBurden(playerIdx, cardId){
+    const p = A().players[playerIdx];
+    applyInflict(p, cardId, 1);
+    const card = findCard(cardId);
+    logAction(`☠️ ${p.name} krijgt Burden "${card ? (card.name || "(naamloos)") : "(verwijderde kaart)"}" in de discard`, "inflict");
+    saveArena();
+    renderArenaBoard();
+  }
+  function shuffleDeck(playerIdx){
+    const p = A().players[playerIdx];
+    shuffleArray(p.deck);
+    logAction(`🔀 ${p.name} schudt het deck`, "shuffle");
+    saveArena();
+    renderArenaBoard();
+  }
+  function shuffleZoneIntoDeck(playerIdx, zone){
+    const p = A().players[playerIdx];
+    if (zone === "deck" || !Array.isArray(p[zone]) || !p[zone].length) return { ok: false };
+    const count = p[zone].length;
+    p.deck = p.deck.concat(p[zone]);
+    p[zone] = [];
+    shuffleArray(p.deck);
+    logAction(`🔀 ${p.name} schudt ${ZONE_LABELS[zone] || zone} (${count} kaart(en)) terug in het deck`, "shuffle");
+    saveArena();
+    renderArenaBoard();
+  }
+  const manual = {
+    moveCard: manualGate((...a) => performCardMove(...a.slice(0, 5))),
+    addCounter: manualGate((...a) => addCounterToInstance(...a.slice(0, 4))),
+    removeCounter: manualGate((...a) => removeCounterFromInstance(...a.slice(0, 4))),
+    setTapped: manualGate((...a) => { setTapped(...a.slice(0, 4)); }),
+    adjustCounter: manualGate(adjustCounter, true),
+    setCounter: manualGate(setCounter, true),
+    inflict: manualGate(inflictBurden),
+    shuffleDeck: manualGate(shuffleDeck),
+    shuffleZoneIntoDeck: manualGate(shuffleZoneIntoDeck),
+    rest: manualGate(restPlayer),
+    spendAction: manualGate(spendAction),
+    drawCard: manualGate(drawCard),
+    consult: manualGate((opts) => startConsult(Object.assign({}, opts, { manual: true }))),
+    setDamageAmount: manualGate(setStackDamageAmount),
+    setInflictAmount: manualGate(setStackInflictAmount),
+    // Schade met de hand op de stack: het resultaat (o.a. choose: welk type?) gaat naar de UI.
+    planDamage: (...a) => { const g = manualGate(() => {})(); return g.ok ? planStackDamage(...a) : g; },
+    pushDamage: manualGate(pushChosenDamage)
+  };
+
   // ---------- Legale zetten (ROADMAP 2.4, 2026-12-06) ----------
   // legalActions(playerIdx) somt alles op wat deze speler NU volgens de regels mag doen; performAction voert er één uit.
   // Samen vormen ze de motor voor de AI en de simulator zonder scherm (ROADMAP 2.5/2.6). Handmatige testknoppen
@@ -3072,11 +3460,17 @@ function createGameEngine(env){
   //   { kind: "cast", zone, instanceId, destPlayerIdx, destZone, targetInfo }
   //   { kind: "attack", zone, instanceId, targetRef }      targetRef enkel bij Flying op een kaart
   //   { kind: "ability", zone, instanceId, abilityIdx, targetRef }
+  //   { kind: "drawWithAction" }                           een Action spenderen om een kaart te trekken (bot en AI doen dit nog niet)
   //   { kind: "endTurn", shieldKey }                       shieldKey null zonder turnRedux
   function castModesOf(card){
     return card ? Array.from(new Set([].concat(card.effects || [], card.statics || []).map(e => e && e.mode).filter(Boolean))) : [];
   }
 
+  // Kosten en moment van een aanval, met de reden als het niet kan (voor de knop in de arena).
+  function attackCheck(playerIdx, zone, ci, card, costs){
+    const timing = rulesOn() ? checkActionTiming(A(), playerIdx, card, "attack") : { ok: true };
+    return timing.ok ? canPayCosts(costs, A().players[playerIdx], ci, card, zone, findCard) : timing;
+  }
   // Kan deze kaart in play nu aanvallen? Zelfde voorwaarden als attackWithMinion.
   function canAttack(playerIdx, zone, ci){
     if (!ci || !isInPlayZone(zone) || instanceSuppressed(ci)) return false;
@@ -3084,6 +3478,7 @@ function createGameEngine(env){
     if (!card || !PERMANENT_DAMAGE_STATKEY[zone]) return false;
     const eff = getEffectiveEffects(card).find(e => e.kind === "activated" && e.isAttack);
     if (!eff) return false;
+    if (rulesOn() && !checkActionTiming(A(), playerIdx, card, "attack").ok) return false;
     if (!canPayCosts(eff.costs, A().players[playerIdx], ci, card, zone, findCard).ok) return false;
     return permanentRelevantStat(card, zone, ci.counters) > 0;
   }
@@ -3096,7 +3491,7 @@ function createGameEngine(env){
       opts.push({ destPlayerIdx: pi, destZone: z, targetInfo: null });
       (p[z] || []).forEach(t => opts.push({ destPlayerIdx: pi, destZone: z, targetInfo: { instanceId: t.instanceId, cardId: t.cardId, playerIdx: pi, zone: z } }));
     }));
-    (arena.stack || []).forEach(e => opts.push({ destPlayerIdx: null, destZone: null, targetInfo: { onStack: true, stackInstanceId: e.instanceId, cardId: e.cardId || null, stackCasterIdx: e.casterIdx } }));
+    (arena.stack || []).filter(e => !e.isRest).forEach(e => opts.push({ destPlayerIdx: null, destZone: null, targetInfo: { onStack: true, stackInstanceId: e.instanceId, cardId: e.cardId || null, stackCasterIdx: e.casterIdx } }));
     return opts.filter(o => checkCastTargetFilters(card, castTargetRef(card, o.targetInfo, o.destPlayerIdx, o.destZone),
       { players: arena.players, controllerIdx: casterIdx, findCardFn: findCard, sourceCard: card }).ok);
   }
@@ -3138,15 +3533,22 @@ function createGameEngine(env){
       const modeList = modes.length > 1 ? modes : [null];
       let targets;
       if (card.type === "Manifestation"){
-        // Een Manifestation met een OnResolve/OnEnterPlay-effect op "chosen" sleep je op haar doelwit-kaart (castCardToStack: ze landt in
-        // de zone van die kolom bij de caster); zonder zo'n effect kies je enkel de eigen zone.
+        // Een Manifestation met een OnResolve/OnEnterPlay-effect op "chosen" sleep je op haar doelwit-kaart: ze landt in dezelfde
+        // kolom bij de caster, of (als ze daar geen stat voor heeft) in een zone die wel mag. Ligt er geen doelwit, of heeft ze geen
+        // zo'n effect, dan kies je enkel de eigen zone.
+        const zones = rulesOn() ? zonesForCard(card) : IN_PLAY_ZONES;
+        targets = [];
         const chooses = (card.effects || []).some(e => e && e.kind === "trigger" && CHOSEN_TRIGGERS.includes(e.trigger) && e.target === "chosen");
         if (chooses){
-          targets = [];
-          arena.players.forEach((tp, tpi) => IN_PLAY_ZONES.forEach(z => (tp[z] || []).forEach(t => targets.push({ destPlayerIdx: tpi, destZone: z, targetInfo: { instanceId: t.instanceId, cardId: t.cardId, playerIdx: tpi, zone: z } }))));
-          targets = targets.filter(o => checkCastTargetFilters(card, castTargetRef(card, o.targetInfo, o.destPlayerIdx, o.destZone),
-            { players: arena.players, controllerIdx: playerIdx, findCardFn: findCard, sourceCard: card }).ok);
-        } else targets = IN_PLAY_ZONES.map(z => ({ destPlayerIdx: playerIdx, destZone: z, targetInfo: null }));
+          arena.players.forEach((tp, tpi) => IN_PLAY_ZONES.forEach(z => (tp[z] || []).forEach(t => {
+            const info = { instanceId: t.instanceId, cardId: t.cardId, playerIdx: tpi, zone: z };
+            if (!checkCastTargetFilters(card, castTargetRef(card, info, tpi, z), { players: arena.players, controllerIdx: playerIdx, findCardFn: findCard, sourceCard: card }).ok) return;
+            if (zones.includes(z)) targets.push({ destPlayerIdx: tpi, destZone: z, targetInfo: info });
+            else zones.forEach(lz => targets.push({ destPlayerIdx: tpi, destZone: z, targetInfo: Object.assign({}, info, { landZone: lz }) }));
+          })));
+        }
+        if (!targets.length) targets = zones.filter(z => checkCastTargetFilters(card, null, { players: arena.players, controllerIdx: playerIdx, findCardFn: findCard, sourceCard: card }).ok)
+          .map(z => ({ destPlayerIdx: playerIdx, destZone: z, targetInfo: null }));
       }
       else if ((card.effects || []).some(e => e && e.target === "allInChosenZone")) targets = castTargetOptions(playerIdx, card).filter(o => !o.targetInfo);
       else if ((card.effects || []).some(e => e && (e.target === "chosen" || e.target === "opponentZone"))) targets = castTargetOptions(playerIdx, card);
@@ -3159,23 +3561,15 @@ function createGameEngine(env){
       const card = findCard(ci.cardId);
       if (!card) return;
       if (canAttack(playerIdx, zone, ci)){
-        out.push({ kind: "attack", zone, instanceId: ci.instanceId, targetRef: null });
-        if ((card.keywords || []).includes("Flying")){
-          (arena.players[otherPlayerIdx(playerIdx)][zone] || []).forEach(t => out.push({ kind: "attack", zone, instanceId: ci.instanceId,
-            targetRef: { kind: "card", playerIdx: otherPlayerIdx(playerIdx), zone, instanceId: t.instanceId } }));
-        }
+        attackTargets(playerIdx, zone, ci.instanceId).forEach(targetRef => out.push({ kind: "attack", zone, instanceId: ci.instanceId, targetRef }));
       }
       if (instanceSuppressed(ci)) return;
       listAbilityEffects(card).forEach((eff, abilityIdx) => {
         if (!abilityActivationCheck(playerIdx, zone, ci, card, eff).ok) return;
-        if (eff.target === "chosen"){
-          arena.players.forEach((tp, tpi) => IN_PLAY_ZONES.forEach(tz => {
-            out.push({ kind: "ability", zone, instanceId: ci.instanceId, abilityIdx, targetRef: { kind: "zone", playerIdx: tpi, zone: tz } });
-            (tp[tz] || []).forEach(t => out.push({ kind: "ability", zone, instanceId: ci.instanceId, abilityIdx, targetRef: { kind: "card", playerIdx: tpi, zone: tz, instanceId: t.instanceId } }));
-          }));
-        } else out.push({ kind: "ability", zone, instanceId: ci.instanceId, abilityIdx, targetRef: null });
+        abilityTargets(playerIdx, zone, ci.instanceId, abilityIdx).forEach(targetRef => out.push({ kind: "ability", zone, instanceId: ci.instanceId, abilityIdx, targetRef }));
       });
     }));
+    if (checkDrawWithAction(null, playerIdx).ok) out.push({ kind: "drawWithAction" });
     // Einde beurt: enkel op de eigen beurt met een lege stack.
     if (arena.turn === playerIdx && !stack.length){
       if (arena.settings && arena.settings.turnRedux === false) out.push({ kind: "endTurn", shieldKey: null });
@@ -3190,7 +3584,7 @@ function createGameEngine(env){
     if (!action || !A()) return { ok: false };
     const done = (r) => (r && r.ok === false) ? r : { ok: true };
     switch (action.kind){
-      case "ready": toggleReady(actingIdx, playerIdx); return { ok: true };
+      case "ready": return done(toggleReady(actingIdx, playerIdx));
       case "placeDestinies": {
         // Zoals een mens zijn Destinies voor beurt 1 sleept: in de zone van hun hoogste stat; vuurt niets.
         const p = A().players[playerIdx], keep = [];
@@ -3198,7 +3592,9 @@ function createGameEngine(env){
           const card = findCard(ci.cardId);
           if (card && card.type === "Destiny"){
             const b = parseInt(card.body, 10) || 0, m = parseInt(card.mind, 10) || 0, s = parseInt(card.soul, 10) || 0;
-            const zone = (b >= m && b >= s) ? "inPlayBody" : (m >= s ? "inPlayMind" : "inPlaySoul");
+            let zone = (b >= m && b >= s) ? "inPlayBody" : (m >= s ? "inPlayMind" : "inPlaySoul");
+            // Zoneregel: enkel waar ze een stat voor heeft; een Destiny zonder stats kan nergens liggen en blijft in de hand.
+            if (rulesOn() && !cardFitsZone(card, zone)){ const fits = zonesForCard(card); if (!fits.length){ keep.push(ci); return; } zone = fits[0]; }
             p[zone].push(ci);
             logAction(`${p.name} legt Destiny "${card.name}" in ${ZONE_LABELS[zone]}`, "misc");
           } else keep.push(ci);
@@ -3214,7 +3610,9 @@ function createGameEngine(env){
       case "cast": return done(castFromZone(actingIdx, playerIdx, action.zone || "hand", action.instanceId, action.destPlayerIdx, action.destZone, action.targetInfo || null));
       case "attack": return done(attackWithMinion(actingIdx, playerIdx, action.zone, action.instanceId, action.targetRef || null));
       case "ability": return done(activateAbility(actingIdx, playerIdx, action.zone, action.instanceId, action.abilityIdx, action.targetRef || null));
-      case "endTurn": finishEndTurn(actingIdx, playerIdx, action.shieldKey === undefined ? null : action.shieldKey); return { ok: true };
+      case "drawWithAction": return done(drawWithAction(actingIdx, playerIdx));
+      case "endTurn": if (action.handOrder) orderHand(playerIdx, action.handOrder);
+        return done(finishEndTurn(actingIdx, playerIdx, action.shieldKey === undefined ? null : action.shieldKey));
     }
     return { ok: false, reason: "onbekende zet: " + action.kind };
   }
@@ -3223,6 +3621,22 @@ function createGameEngine(env){
   return {
     // Beurtverloop en legale zetten (ROADMAP 2.4)
     checkCast,
+    castZoneChoice,
+    checkEndTurn,
+    checkPlaceDestiny,
+    placeDestiny,
+    drawWithAction,
+    moveHandCard, orderHand,
+    handKeepIds,
+    attackTargets, attackCheck,
+    abilityTargets,
+    stackEntryTargets,
+    previewStackDamage,
+    // Vrije ingrepen (geen zetten)
+    manual,
+    manualAllowed,
+    beforeFirstTurn,
+    setCorrections,
     castTargetRef,
     castFromZone,
     castCardToStack,

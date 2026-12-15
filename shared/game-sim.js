@@ -84,35 +84,14 @@ function simParseStats(text){
   return m ? { body: parseInt(m[1], 10), mind: parseInt(m[2], 10), soul: parseInt(m[3], 10) } : null;
 }
 
-function simBuildPlayer(name, qty, st, findCard){
-  let uidN = 0;
-  const p = { name, deck: [], hand: [], inPlayBody: [], inPlayMind: [], inPlaySoul: [], discard: [], banished: [],
-    counters: { actions: 0, spite: 0, bodyShield: 0, mindShield: 0, soulShield: 0, bodyStat: 0, mindStat: 0, soulStat: 0 }, avatar: null };
-  if (typeof applyWizardDeckEffects === "function") qty = applyWizardDeckEffects(qty, findCard).qty;
-  Object.entries(qty || {}).forEach(([cardId, n]) => {
-    for (let i = 0; i < (n || 0); i++){
-      const ci = { instanceId: name.replace(/\W/g, "") + "_" + (++uidN) + "_" + Math.floor(Math.random() * 1e9).toString(36), cardId, tapped: false, counters: freshCounters() };
-      const card = findCard(cardId);
-      (card && card.type === "Destiny" ? p.hand : p.deck).push(ci);
-    }
-  });
-  shuffleArray(p.deck);
-  if (st){
-    const c = p.counters;
-    c.bodyStat = st.body; c.mindStat = st.mind; c.soulStat = st.soul;
-    c.actions = st.body; c.bodyShield = st.body; c.mindShield = st.mind; c.soulShield = st.soul; c.spite = st.soul;
-  }
-  return p;
-}
-
 // Een nieuwe arena-state + engine in het geheugen (zoals startArena in solo-modus).
 function simNewGame(opts){
   const findCard = opts.findCard;
   const names = opts.names || ["Speler 1", "Speler 2"];
   const st = opts.startStats || [null, null];
   const arena = {
-    schemaVersion: 5, phase: "board", revision: 1, guestEpoch: 0,
-    players: [simBuildPlayer(names[0], opts.qty[0], st[0], findCard), simBuildPlayer(names[1], opts.qty[1], st[1], findCard)],
+    schemaVersion: 6, phase: "board", revision: 1, guestEpoch: 0,
+    players: [createMatchPlayer(names[0], opts.qty[0], st[0], findCard), createMatchPlayer(names[1], opts.qty[1], st[1], findCard)],
     stack: [], log: [], chat: [], settings: Object.assign({}, DEFAULT_ARENA_SETTINGS, opts.settings || {}),
     turn: null, turnCount: 0, stats: (typeof freshStats === "function") ? freshStats() : null,
     meta: { decks: opts.deckLabels || ["", ""], startStats: st, botMode: "" },

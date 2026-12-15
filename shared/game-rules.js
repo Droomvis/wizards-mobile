@@ -23,9 +23,10 @@
 // erft een kaart per ongeluk het effect van een gelijknamig subtype elders.
 const SUBTYPE_EFFECTS = {
   // Minion (Manifestation-subtype): ALLE Minions delen precies DEZE ene,
-  // uniforme Attack-ability (cfr. Gamerules-specificatie.txt sectie 2e) —
+  // uniforme Attack-ability (cfr. Gamerules-specificatie.txt sectie 2e; de kost van
+  // 1 Action is een besluit van de auteur van 2026-12-15) —
   // een ontwerper vinkt dit niet per kaart aan, het hangt volledig aan het
-  // keyword. Canonieke tekst: "Cost: exhaust this card. Target: a zone
+  // keyword. Canonieke tekst: "Cost: 1 Action, exhaust this card. Target: a zone
   // controlled by an opponent. Effect: deal damage equal to this Minion's
   // Body/Mind/Soul stat, naargelang de zone (Body/Mind/Soul) waarin de
   // Minion zelf bij zijn eigen controller ligt."
@@ -71,7 +72,7 @@ const SUBTYPE_EFFECTS = {
       trigger: "",
       action: "Damage",
       target: "opponentZone",
-      costs: [{ type: "ExhaustSelf" }]
+      costs: [{ type: "Action", value: 1 }, { type: "ExhaustSelf" }]
     })
   ]
 

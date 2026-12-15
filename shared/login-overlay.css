@@ -8,7 +8,7 @@
 #login-overlay{
   position:fixed; inset:0; z-index:9999;
   display:flex; align-items:center; justify-content:center;
-  background: radial-gradient(ellipse at 50% 20%, #241d33 0%, #0e0c14 70%);
+  background: radial-gradient(ellipse at 50% 20%, #23382b 0%, #0d0a07 70%);
   padding:20px;
 }
 #login-overlay.hidden{ display:none; }
@@ -18,7 +18,7 @@
   border:1px solid var(--gold);
   border-radius:10px;
   padding:28px 26px;
-  box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+  box-shadow: 0 10px 40px rgba(0, 0, 0,0.5);
   text-align:center;
 }
 .login-card .login-sigil{ font-size:26px; color: var(--gold); margin-bottom:4px; }
@@ -43,7 +43,7 @@
   display:flex; align-items:center; gap:10px; flex-wrap:wrap;
   padding:9px 24px;
   border-bottom:1px solid var(--border);
-  background:#191423;
+  background:#1a120b;
 }
 #drive-user-label{ font-size:12px; color: var(--ink-dim); margin-right:auto; }
 #drive-user-label b{ color: var(--gold-soft); font-weight:600; }

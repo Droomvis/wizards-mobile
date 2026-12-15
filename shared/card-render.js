@@ -6,7 +6,9 @@
    Bevat:
      - PHASE_COLOR, TYPE_COLOR_VAR, TYPE_CONFIG  (kaarttype-configuratie)
      - escapeHtml(str)
-     - buildCardFrameHtml(card)  → geeft de HTML-string van een kaart terug
+     - buildCardFrameHtml(card)  → de volledige kaart (detail, mouse-over, editor, draft)
+     - buildCardTileHtml(card)   → het kaartje (collectie); buildCardTileInner voor de hand in de arena
+     - cardArtHtml, cardStatsHtml, cardCostHtml, cardNameHtml → de bouwstenen daarvan
 
    Deze module bewaart GEEN state en doet GEEN DOM-mounting zelf — dat blijft
    per app anders (renderPreview, collectie-grid, arena-bord, ...) en hoort
@@ -46,82 +48,70 @@ function escapeHtml(str){
     .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 }
 
+/* ---------- Bouwstenen (2026-12-15: de stijl van de arena, overal) ----------
+   Alle kaarten in de app komen uit deze functies; de vormgeving staat in card-render.css. */
+const CARD_STATS = [["body", "b", "Body"], ["mind", "m", "Mind"], ["soul", "s", "Soul"]]; // vaste volgorde, van boven naar beneden
+const cardHasStat = (card, key) => !(card[key] === "" || card[key] === null || card[key] === undefined);
+
+// Toont deze kaart een statkolom? Manifestations, Destinies en Wizards altijd (een ontbrekende stat = "-"); een ander type enkel als er een stat is.
+function cardShowsStats(card){
+  return ["Manifestation", "Destiny", "Wizard"].includes(card.type) || CARD_STATS.some(([k]) => cardHasStat(card, k));
+}
+// opts.mods = { body, mind, soul } (tijdelijk gewijzigd), opts.main = de stat die groot staat (kaart in het spel).
+function cardStatHtml(card, key, opts){
+  const [, cls, label] = CARD_STATS.find(x => x[0] === key), mod = (opts && opts.mods && parseInt(opts.mods[key], 10)) || 0;
+  if (!cardHasStat(card, key)) return `<span class="${cls} no" title="Geen ${label}-stat">-</span>`;
+  const v = mod ? Math.max(0, (parseInt(card[key], 10) || 0) + mod) : card[key];
+  return `<span class="${cls}${opts && opts.main === key ? " main" : ""}${mod ? " mod" : ""}" title="${label}${mod ? ` (gedrukt ${escapeHtml(card[key])})` : ""}">${escapeHtml(v)}</span>`;
+}
+function cardStatsHtml(card, opts){
+  return cardShowsStats(card) ? `<span class="wz-stats">${CARD_STATS.map(([k]) => cardStatHtml(card, k, opts)).join("")}</span>` : "";
+}
+function cardArtHtml(card, cls){
+  const c = cls ? " " + cls : "";
+  return card.image ? `<span class="wz-art${c}" style="background-image:url('${String(card.image).replace(/['"\\<>]/g, "")}')"></span>`
+    : `<span class="wz-art none th-${String(card.theme || "").replace(/[^A-Za-z]/g, "")}${c}"></span>`;
+}
+// Kosten als kaarsen en druppels; vanaf 4 een voorwerp met het getal ernaast.
+function cardCostHtml(card, show){
+  const cfg = TYPE_CONFIG[card.type] || TYPE_CONFIG.Manifestation, a = parseInt(card.actionCost, 10) || 0, s = parseInt(card.spiteCost, 10) || 0;
+  if ((!cfg.cost && !show) || (a <= 0 && s <= 0)) return "";
+  const n = (v, cls) => v <= 0 ? "" : v <= 3 ? `<i class="${cls}"></i>`.repeat(v) : `<i class="${cls}"></i><b>${v}</b>`;
+  const t = [a > 0 ? `${a} Action${a > 1 ? "s" : ""}` : "", s > 0 ? `${s} Spite` : ""].filter(Boolean).join(" + ");
+  return `<span class="wz-cost" role="img" aria-label="Kost: ${t}" title="Kost: ${t}">${n(a, "a")}${n(s, "d")}</span>`;
+}
+const cardNameHtml = (card, extra) => `<span class="wz-nm${String(card.name || "").length > 22 ? " long" : ""}">${escapeHtml(card.name || "(naamloos)")}${extra || ""}</span>`;
+const cardTypeClass = (card) => "wz-tc-" + String(card.type || "").replace(/[^A-Za-z]/g, "");
+
+// Het kaartje (collectie, hand). De tegel zelf is de omhulling; de arena zet er zijn eigen knop rond (buildCardTileInner).
+function buildCardTileInner(card, opts){
+  return cardCostHtml(card) + cardArtHtml(card) + cardStatsHtml(card, opts) + cardNameHtml(card, `<small>${escapeHtml(card.type || "")}</small>`);
+}
+function buildCardTileHtml(card, opts){
+  return `<div class="wz-tile ${cardTypeClass(card)}">${buildCardTileInner(card, opts)}</div>`;
+}
+
+// De volledige kaart: detail, mouse-over, editor, draft. Wordt langer als de tekst dat vraagt.
 function buildCardFrameHtml(card){
   const cfg = TYPE_CONFIG[card.type] || TYPE_CONFIG.Manifestation;
-  const typeColorVar = TYPE_COLOR_VAR[card.type] || "--gold";
-
-  let pipsHtml = "";
-  if (cfg.cost && (card.actionCost > 0 || card.spiteCost > 0)){
-    const actionPip = `<div class="pip action${card.actionCost > 0 ? "" : " pip-hidden"}" title="Action-kost">${card.actionCost}A</div>`;
-    const spitePip = `<div class="pip spite${card.spiteCost > 0 ? "" : " pip-hidden"}" title="Spite-kost">${card.spiteCost}S</div>`;
-    pipsHtml = `<div class="card-pips">${actionPip}${spitePip}</div>`;
-  }
-
-  let subLabel = "";
-  if (cfg.theme && card.theme){
-    subLabel = `<span>${escapeHtml(card.theme)}</span>`;
-  } else if (cfg.location && card.location){
-    subLabel = `<span>${escapeHtml(card.location)}</span>`;
-  }
-
-  // Subtype(s) tonen naast het hoofdtype, bv. "Manifestation - Minion" of
-  // "Burden - Manifestation" (cfr. TO DO). Enkel het spelmechanische type +
-  // subtype hoort hier; rarity/draftLegal/effects zijn bewust NOOIT op de
-  // kaart zelf te zien — dat zijn interne/engine-velden.
-  const subtypeLabel = (Array.isArray(card.subtypes) && card.subtypes.length)
-    ? ` - ${card.subtypes.map(escapeHtml).join(", ")}`
-    : "";
-
-  let artHtml = card.image
-    ? `<div class="card-art" style="background-image:url(${card.image})"></div>`
-    : `<div class="card-art">${escapeHtml(card.type)}</div>`;
-
-  let statsHtml = "";
-  if (cfg.stats){
-    const parts = [];
-    if (card.body !== "") parts.push(`<div class="stat"><span class="n">${escapeHtml(card.body)}</span><span class="l">BODY</span></div>`);
-    if (card.mind !== "") parts.push(`<div class="stat"><span class="n">${escapeHtml(card.mind)}</span><span class="l">MIND</span></div>`);
-    if (card.soul !== "") parts.push(`<div class="stat"><span class="n">${escapeHtml(card.soul)}</span><span class="l">SOUL</span></div>`);
-    if (parts.length) statsHtml = `<div class="card-stats">${parts.join("")}</div>`;
-  }
-
-  // Slumber: automatisch afgeleide keyword-regel op basis van het geprinte
-  // getal (0 = geen printed waarde) — bewust NIET manueel getypt in
-  // gameText, om dubbele/tegenstrijdige waarden te vermijden (cfr. Body/
-  // Mind/Soul, die ook als apart veld i.p.v. tekst op de kaart komen).
-  // Enkel getoond zodra Slumber > 0.
-  // ROADMAP 3.1: keywords in de tekst krijgen hun uitleg uit de spelregels als tooltip (shared/rules-glossary.js +
-  // rules-text.js; zonder die bestanden blijft de tekst gewoon tekst).
+  // Subtype(s) naast het hoofdtype ("Manifestation, Minion"), dan het thema of de locatie. Rarity, draftLegal en effects staan bewust NOOIT
+  // op de kaart: dat zijn interne velden.
+  const line = [card.type].concat(Array.isArray(card.subtypes) ? card.subtypes : []).map(escapeHtml).join(", ");
+  const sub = cfg.theme && card.theme ? card.theme : cfg.location && card.location ? card.location : "";
+  const stats = cardShowsStats(card) ? `<div class="wz-stats card-stats">${CARD_STATS.map(([k, , label]) => `<div class="stat">${cardStatHtml(card, k)}${label}</div>`).join("")}</div>` : "";
+  // Slumber: automatisch afgeleide keyword-regel op basis van het geprinte getal (0 = geen), bewust niet getypt in gameText.
+  // ROADMAP 3.1: keywords krijgen hun uitleg als tooltip (rules-glossary.js + rules-text.js; zonder die bestanden gewoon tekst).
   const kw = (html) => (typeof annotateRulesText === "function") ? annotateRulesText(html) : html;
-  const slumberLineHtml = card.slumber > 0
-    ? `<div class="card-keyword-line"><strong>${kw("Slumber")} ${escapeHtml(card.slumber)}</strong></div>`
-    : "";
-
-  let flavorHtml = card.flavorText
-    ? `<div class="card-flavor">${escapeHtml(card.flavorText)}</div>`
-    : "";
-
-  const phaseHtml = card.phase
-    ? `<div class="card-phase-strip" style="background:${PHASE_COLOR[card.phase] || "#9a9a9a"};">${escapeHtml(card.phase)}</div>`
-    : "";
-
   return `
-    <div class="card-frame">
-      <div class="card-inner" style="--type-color: var(${typeColorVar});">
-        ${pipsHtml}
-        <div class="card-name-banner">${escapeHtml(card.name) || "&nbsp;"}</div>
-        <div style="text-align:center;">
-          <div class="card-type-ribbon">
-            <span>${escapeHtml(card.type)}${subtypeLabel}</span>
-            ${subLabel ? `<span class="sep">·</span>${subLabel}` : ""}
-          </div>
-        </div>
-        ${artHtml}
-        ${slumberLineHtml}
-        <div class="card-text">${kw(escapeHtml(card.gameText))}</div>
-        ${flavorHtml}
-        ${statsHtml}
-        ${phaseHtml}
+    <div class="card-frame ${cardTypeClass(card)}">
+      <div class="card-inner">
+        ${cardCostHtml(card)}${cardArtHtml(card, "card-art")}${stats}
+        <div class="card-name-banner">${escapeHtml(card.name || "") || "&nbsp;"}</div>
+        <div class="card-type-ribbon">${line}${sub ? ` (${escapeHtml(sub)})` : ""}</div>
+        ${card.slumber > 0 ? `<div class="card-keyword-line"><strong>${kw("Slumber")} ${escapeHtml(card.slumber)}</strong></div>` : ""}
+        ${card.gameText ? `<div class="card-text">${kw(escapeHtml(card.gameText))}</div>` : ""}
+        ${card.flavorText ? `<div class="card-flavor">${escapeHtml(card.flavorText)}</div>` : ""}
+        ${card.phase ? `<div class="card-phase-strip" style="background:${PHASE_COLOR[card.phase] || "#9a9a9a"};">${escapeHtml(card.phase)}</div>` : ""}
       </div>
     </div>
   `;
@@ -141,23 +131,27 @@ function ensureCardPreviewEl(){
   return cardPreviewEl;
 }
 
-function showCardPreview(triggerEl, card){
+// note (optioneel): een regel gewone tekst onder de kaart (bv. status en laatste wijziging).
+function showCardPreview(triggerEl, card, note){
   if (!card) return;
   const el = ensureCardPreviewEl();
   // ROADMAP 3.1: met de spelregels geladen staat de uitleg van de keywords naast de kaart.
   el.innerHTML = (typeof buildCardPreviewHtml === "function") ? buildCardPreviewHtml(card) : buildCardFrameHtml(card);
-  el.style.display = "block";
+  if (note) el.insertAdjacentHTML("beforeend", `<div class="card-preview-note">${escapeHtml(note)}</div>`);
+  el.style.display = "block"; el.style.zoom = 1;
   const tr = triggerEl.getBoundingClientRect();
   requestAnimationFrame(() => {
-    const r = el.getBoundingClientRect();
+    // Een lange kaart wordt verkleind tot ze in het venster past.
+    const h = el.offsetHeight + 24, z = Math.min(1, window.innerHeight / h); el.style.zoom = z;
+    const r = { width: el.offsetWidth * z, height: el.offsetHeight * z };
     let x = tr.right + 14;
     let y = tr.top;
     if (x + r.width > window.innerWidth - 8) x = tr.left - r.width - 14;
     if (x < 8) x = 8;
     if (y + r.height > window.innerHeight - 8) y = window.innerHeight - r.height - 8;
     if (y < 8) y = 8;
-    el.style.left = x + "px";
-    el.style.top = y + "px";
+    el.style.left = x / z + "px";
+    el.style.top = Math.max(14, y) / z + "px";
   });
 }
 

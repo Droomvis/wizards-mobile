@@ -1,0 +1,72 @@
+/* arena-setup.css: de setup van de arena (2026-12-15). Twee duellisten tegenover elkaar en een knop; alles past op een scherm.
+   Zeldzame keuzes zitten in twee dialogen ("Ander deck", "Simuleer veel partijen"). Logica: renderArenaSetup/setupStep in arena.html. */
+#arena-setup{ box-sizing:border-box; min-height:calc(100vh - 46px); display:grid; align-content:center; justify-items:center; padding:28px 24px 36px; font-family:var(--font-ui); color:var(--ink-light); }
+#arena-setup [hidden]{ display:none; }
+#arena-setup-content{ width:100%; max-width:1080px; }
+#arena-setup .duel{ display:grid; grid-template-columns:minmax(0,1fr) 120px minmax(0,1fr); align-items:start; }
+#arena-setup .duelist{ display:flex; flex-direction:column; align-items:center; gap:14px; min-width:0; }
+#arena-setup .hat{ width:132px; height:132px; border-radius:50%; box-shadow:0 0 0 3px #2a1a12, 0 0 0 5px var(--gold), 0 10px 26px rgba(0,0,0,.55); }
+#arena-setup .plate{ position:relative; z-index:1; margin-top:-26px; width:min(330px,100%); }
+/* Naamplaatje: hetzelfde ivoren lint als op het bord. Links typ je je naam, rechts kies je de tegenstander. */
+#arena-setup .plate input, #arena-setup .plate select{ width:100%; height:44px; box-sizing:border-box; border:0; border-radius:0; padding:0 34px; background:var(--parchment); color:var(--parchment-ink); font:400 22px/1 var(--font-display); text-align:center; text-align-last:center; text-overflow:ellipsis; clip-path:polygon(0 0,100% 0,calc(100% - 13px) 50%,100% 100%,0 100%,13px 50%); }
+#arena-setup .plate select{ appearance:none; cursor:pointer; padding:0 46px 0 34px; }
+#arena-setup .plate.pick::after{ content:""; position:absolute; right:30px; top:50%; width:9px; height:9px; border:solid var(--parchment-ink); border-width:0 2px 2px 0; translate:0 -70%; rotate:45deg; pointer-events:none; }
+#arena-setup .plate select option, #arena-setup .plate select optgroup{ font:400 16px/1.4 var(--font-ui); text-align:left; }
+#arena-setup .plate input:focus-visible, #arena-setup .plate select:focus-visible{ outline:none; background:#fff6dc; box-shadow:inset 0 -3px 0 var(--gold); }
+#arena-setup .plate:focus-within{ filter:drop-shadow(0 0 5px var(--gold-soft)); }
+#arena-setup .duelist > select, #solo-p2-panel > select, .setup-dialog select, .setup-dialog input:not([type=file]), #mp-room-row input, .extras select{ box-sizing:border-box; background:var(--panel-2); color:var(--ink-light); border:1px solid var(--border); border-radius:5px; font:500 16px/1.2 var(--font-ui); padding:9px 12px; }
+#arena-setup .duelist > select, #solo-p2-panel > select{ width:min(330px,100%); cursor:pointer; }
+#arena-setup select:hover, .setup-dialog select:hover{ border-color:var(--gold); }
+#arena-setup .plate select:hover{ background:#fff6dc; }
+#arena-setup :is(select,input,button,summary):focus-visible{ outline:2px solid var(--gold-soft); outline-offset:2px; }
+#solo-p2-panel, #mp-panel{ width:100%; display:flex; flex-direction:column; align-items:center; gap:14px; }
+/* Waaier van kaarten uit het gekozen deck */
+#arena-setup .fan{ --k:1px; height:176px; width:100%; display:flex; justify-content:center; align-items:flex-start; padding-top:10px; box-sizing:border-box; }
+#arena-setup .fan .fc{ flex:none; width:104px; margin:0 -20px; transform-origin:50% 160%; rotate:calc(var(--i)*6deg); transition:translate .15s; }
+#arena-setup .fan .fc:hover{ translate:0 -10px; z-index:2; }
+#arena-setup .fan .fc .wz-tile{ --k:.93px; }
+#arena-setup .fan .fc.back{ height:143px; border-radius:7px; box-shadow:0 0 0 1px #0d0907, 0 3px 9px rgba(0,0,0,.5); background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 66'%3E%3Crect width='48' height='66' rx='4' fill='%23512331'/%3E%3Crect x='3.5' y='3.5' width='41' height='59' rx='2' fill='none' stroke='%23c9a24b' stroke-width='1.4'/%3E%3Cg fill='none' stroke='%23c9a24b' stroke-opacity='.75'%3E%3Ccircle cx='24' cy='33' r='11'/%3E%3Cpath d='M24 18v30M9 33h30M13.4 22.4l21.2 21.2M34.6 22.4 13.4 43.6'/%3E%3C/g%3E%3Ccircle cx='24' cy='33' r='4' fill='%23c9a24b'/%3E%3C/svg%3E") center/100% 100% no-repeat; }
+#arena-setup .stats3{ display:flex; gap:10px; }
+#arena-setup .stats3 label{ display:flex; align-items:center; gap:8px; padding:4px 4px 4px 12px; border-radius:5px; font-size:15px; color:#fff; background:var(--c); }
+#arena-setup .stats3 .b{ --c:#7d2f2a; } #arena-setup .stats3 .m{ --c:#28587b; } #arena-setup .stats3 .s{ --c:#5b4084; }
+#arena-setup .stats3 input{ width:42px; height:32px; box-sizing:border-box; padding:0; border:0; border-radius:3px; background:rgba(0,0,0,.32); padding-bottom:5px; color:#fff; font:400 21px/1 var(--font-display); text-align:center; appearance:textfield; -moz-appearance:textfield; }
+#arena-setup .stats3 input::-webkit-inner-spin-button{ display:none; }
+#arena-setup .versus{ align-self:start; padding-top:48px; text-align:center; font:italic 400 28px/1 var(--font-display); color:var(--gold-soft); }
+#arena-setup .go{ margin-top:30px; display:flex; flex-direction:column; align-items:center; gap:10px; }
+#btn-start-arena{ min-width:250px; height:62px; padding:0 34px; border:0; border-radius:8px; cursor:pointer; font:400 27px/1 var(--font-display); color:var(--parchment-ink); background:linear-gradient(#f5dc9b,#cfa548); box-shadow:inset 0 0 0 1.5px #fff3cf, inset 0 0 0 4px #a57a26, 0 5px 14px rgba(0,0,0,.55); }
+#btn-start-arena:hover{ filter:brightness(1.07); } #btn-start-arena:active{ translate:0 2px; }
+#btn-start-arena:disabled{ background:#4a4234; color:#b9ad8f; box-shadow:inset 0 0 0 1px #6b604b; cursor:default; filter:none; translate:none; }
+#arena-start-hint{ min-height:21px; font-size:16px; line-height:1.3; color:var(--ink-muted); text-align:center; }
+#arena-setup .extras{ display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:8px 26px; font-size:15px; color:var(--ink-muted); }
+#arena-setup .extras select{ padding:5px 8px; font-size:15px; margin-left:4px; }
+#btn-open-sim{ background:none; border:0; padding:6px 2px; font:500 15px/1.2 var(--font-ui); color:var(--gold-soft); cursor:pointer; text-decoration:underline; text-decoration-color:rgba(240,213,145,.4); text-underline-offset:4px; }
+#btn-open-sim:hover{ text-decoration-color:currentColor; }
+/* Netwerkkant */
+#mp-room-row{ width:min(330px,100%); display:flex; flex-direction:column; gap:8px; font-size:15px; color:var(--ink-muted); }
+#mp-room-row .room{ display:flex; gap:8px; } #mp-room-row .room input{ flex:1; min-width:0; font-size:18px; }
+#mp-room-row details input{ width:100%; margin-top:8px; font-size:14px; } #mp-room-row summary{ cursor:pointer; width:max-content; }
+#opp-panel-body{ max-width:360px; min-height:20px; font-size:16px; line-height:1.4; text-align:center; }
+#opp-panel-body b{ color:var(--gold-soft); font-weight:500; } #opp-panel-body .note{ margin-top:6px; font-size:14px; color:var(--ink-muted); }
+#arena-setup .fan.backs:empty{ display:none; }
+#arena-setup .warn{ max-width:360px; font-size:14.5px; line-height:1.35; color:#eda9a0; text-align:center; } #opp-panel-body .warn{ margin-top:6px; }
+#mp-panel .mp-status{ font-size:14.5px; text-align:center; } #mp-panel .mp-tools{ display:flex; flex-wrap:wrap; justify-content:center; gap:8px; }
+#challenge-in{ display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:10px 14px; margin:0 auto 34px; padding:12px 20px; width:max-content; max-width:100%; box-sizing:border-box; border:1px solid var(--gold); border-radius:6px; background:var(--panel); font:400 21px/1.2 var(--font-display); color:var(--gold-soft); }
+#arena-setup-empty{ font-size:17px; color:var(--ink-muted); }
+.setup-dialog{ width:min(480px,calc(100vw - 32px)); box-sizing:border-box; padding:22px 26px; border:1px solid var(--gold); border-radius:8px; background:var(--panel); color:var(--ink-light); font:500 16px/1.4 var(--font-ui); box-shadow:0 20px 60px rgba(0,0,0,.6); }
+.setup-dialog::backdrop{ background:rgba(8,12,10,.7); }
+.setup-dialog h3{ margin:0 0 10px; font:400 25px/1.1 var(--font-display); color:var(--gold-soft); }
+.setup-dialog p{ margin:14px 0 8px; color:var(--ink-muted); } .setup-dialog h3 + p{ margin-top:0; }
+.setup-dialog .line{ display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; margin:10px 0; } .setup-dialog .line.end{ justify-content:flex-end; margin:20px 0 0; }
+.setup-dialog label :is(select,input){ margin-left:8px; }
+.setup-dialog input[type=number]{ width:84px; } .setup-dialog #sim-seed{ width:130px; } .setup-dialog #gen-card{ flex:1; min-width:0; }
+#gen-now{ font-size:15px; color:var(--gold-soft); } #sim-progress{ margin-right:auto; color:var(--ink-muted); }
+@media (max-width:760px){
+  #arena-setup{ align-content:start; padding:22px 14px 30px; }
+  #arena-setup .duel{ grid-template-columns:minmax(0,1fr); gap:18px; } #arena-setup .versus{ padding:0; }
+  #arena-setup .hat{ width:92px; height:92px; } #arena-setup .fan{ display:none; }
+}
+@media (max-height:780px) and (min-width:761px){
+  #arena-setup{ padding-top:14px; padding-bottom:16px; } #arena-setup .hat{ width:104px; height:104px; } #arena-setup .versus{ padding-top:34px; }
+  #arena-setup .duelist, #solo-p2-panel, #mp-panel{ gap:11px; } #arena-setup .go{ margin-top:16px; gap:7px; } #btn-start-arena{ height:54px; font-size:24px; }
+}
+@media (prefers-reduced-motion:reduce){ #arena-setup .fan .fc{ transition:none; } }

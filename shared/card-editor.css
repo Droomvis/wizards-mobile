@@ -19,7 +19,7 @@
 .effect-fields .field select, .effect-fields .field input{ font-size:12.5px; padding:7px 8px; }
 #statics-list{ display:flex; flex-direction:column; gap:10px; margin-bottom:12px; }
 .effect-warnings{
-  background: rgba(224,176,74,0.10); border:1px solid #8a6a1f; border-radius:6px;
+  background: rgba(224, 176, 74,0.10); border:1px solid #8a6a1f; border-radius:6px;
   padding:7px 10px; font-size:11.5px; line-height:1.45; color:#e8c36a;
   display:flex; flex-direction:column; gap:3px;
 }

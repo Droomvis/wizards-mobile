@@ -1,0 +1,12 @@
+/* fonts.css — de lettertypes van Wizards (2026-12-15). Beide vrij te gebruiken (SIL Open Font License, zie shared/fonts/).
+   "Wizards UI" is Alegreya Sans, 12% groter gezet: de letter is van nature klein en de pagina's gebruiken tekst van 11 tot 14 px. */
+@font-face{font-family:'Alegreya Sans';font-weight:400;font-style:normal;font-display:swap;src:url(fonts/alegreya-sans-latin-400-normal.woff2) format('woff2');}
+@font-face{font-family:'Wizards UI';font-weight:400;font-style:normal;font-display:swap;size-adjust:112%;src:url(fonts/alegreya-sans-latin-400-normal.woff2) format('woff2');}
+@font-face{font-family:'Alegreya Sans';font-weight:400;font-style:italic;font-display:swap;src:url(fonts/alegreya-sans-latin-400-italic.woff2) format('woff2');}
+@font-face{font-family:'Wizards UI';font-weight:400;font-style:italic;font-display:swap;size-adjust:112%;src:url(fonts/alegreya-sans-latin-400-italic.woff2) format('woff2');}
+@font-face{font-family:'Alegreya Sans';font-weight:500;font-style:normal;font-display:swap;src:url(fonts/alegreya-sans-latin-500-normal.woff2) format('woff2');}
+@font-face{font-family:'Wizards UI';font-weight:500;font-style:normal;font-display:swap;size-adjust:112%;src:url(fonts/alegreya-sans-latin-500-normal.woff2) format('woff2');}
+@font-face{font-family:'Alegreya Sans';font-weight:700;font-style:normal;font-display:swap;src:url(fonts/alegreya-sans-latin-700-normal.woff2) format('woff2');}
+@font-face{font-family:'Wizards UI';font-weight:700;font-style:normal;font-display:swap;size-adjust:112%;src:url(fonts/alegreya-sans-latin-700-normal.woff2) format('woff2');}
+@font-face{font-family:'IM Fell DW Pica';font-weight:400;font-style:normal;font-display:swap;src:url(fonts/im-fell-dw-pica-latin-400-normal.woff2) format('woff2');}
+@font-face{font-family:'IM Fell DW Pica';font-weight:400;font-style:italic;font-display:swap;src:url(fonts/im-fell-dw-pica-latin-400-italic.woff2) format('woff2');}

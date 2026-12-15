@@ -1,3 +1,4 @@
+@import url("fonts.css");
 /* =========================================================================
    theme.css — gedeelde basisstijlen voor alle Wizards-modules.
    Gebruikt door: collectie.html, draft.html, arena.html, cardbuilder.html,
@@ -20,29 +21,31 @@
    Laad dit bestand in <head>, naast de andere shared/*.css-links. */
 
 :root{
-  --bg: #15121c;
-  --bg-vignette: radial-gradient(ellipse at 50% -10%, #241d33 0%, #15121c 55%);
-  --panel: #1e1a29;
-  --panel-2: #241f33;
-  --border: #362c49;
-  --border-soft: #2a2338;
-  --ink-light: #d9d2e8;
-  --ink-muted: #9788b3;
-  --ink-dim: #6f6288;
+  /* Hagen in de nacht, donker hout, goud en ivoor: dezelfde wereld als de arena en het huis (ROADMAP 3.8, 2026-12-15). */
+  --bg: #14201b;
+  --bg-vignette: radial-gradient(ellipse at 50% 0%, rgba(58,92,70,.55) 0%, transparent 60%) fixed,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44'%3E%3Cg fill='%23ffffff' opacity='.03'%3E%3Ccircle cx='11' cy='11' r='1.6'/%3E%3Ccircle cx='33' cy='33' r='1.6'/%3E%3C/g%3E%3C/svg%3E"), #14201b;
+  --panel: #21170f;
+  --panel-2: #2e2016;
+  --border: #4f3a25;
+  --border-soft: #3b2a1b;
+  --ink-light: #ebe1cb;
+  --ink-muted: #bdb192;
+  --ink-dim: #a09475;
   --gold: #c9a24b;
-  --gold-soft: #e2c583;
+  --gold-soft: #f0d591;
   --parchment: #efe6d1;
   --parchment-dark: #e2d5b5;
   --parchment-ink: #2c2318;
   --parchment-chip: #b7a578;
   --parchment-chip-border: #8f7d4f;
 
-  --c-wizard: #3d5a80;
-  --c-manifestation: #3f6b4a;
-  --c-incantation: #9c3b4f;
-  --c-hex: #5b4b8a;
-  --c-destiny: #b8933a;
-  --c-burden: #5c4a3a;
+  --c-wizard: #4a6f9c;
+  --c-manifestation: #4d8259;
+  --c-incantation: #b04a60;
+  --c-hex: #7561b4;
+  --c-destiny: #c9a24b;
+  --c-burden: #7a6552;
 
   --t-fire: #c1462b;
   --t-earth: #6b5636;
@@ -51,8 +54,8 @@
   --t-shadow: #4a3a5c;
   --t-light: #b9a666;
 
-  --font-display: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif;
-  --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-display: 'IM Fell DW Pica', Georgia, 'Palatino Linotype', serif;
+  --font-ui: 'Wizards UI', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --font-mono: 'SF Mono', Consolas, Monaco, monospace;
 }
 
@@ -68,7 +71,7 @@ body{
 
 .btn{
   font-family: var(--font-ui);
-  font-size:13px;
+  font-size:13.5px; font-weight:500;
   background: var(--panel-2);
   color: var(--ink-light);
   border:1px solid var(--border);
@@ -78,6 +81,14 @@ body{
   transition: border-color .15s, background .15s;
   white-space:nowrap;
 }
-.btn:hover{ border-color: var(--gold); background:#2a2338; }
-.btn.primary{ background: linear-gradient(180deg,#2f2743,#251f38); border-color: var(--gold); color: var(--gold-soft); }
-.btn.primary:hover{ background:#352c4b; }
+.btn:hover{ border-color: var(--gold); background:#3b2a1b; }
+.btn.primary{ background: linear-gradient(#f5dc9b,#cfa548); border-color:#a57a26; color:#2c2318; font-weight:700; }
+.btn.primary:hover{ background: linear-gradient(#fbe8b4,#dcb459); border-color:#a57a26; color:#2c2318; }
+:focus-visible{ outline:2px solid var(--gold-soft); outline-offset:2px; }
+::selection{ background:#7a5a24; color:#fff; }
+/* Basisstijl voor velden die een pagina zelf niet opmaakt (:where = geen gewicht, elke eigen regel wint). */
+:where(select, textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color])){ font-family:inherit; background:var(--bg); color:var(--ink-light); border:1px solid var(--border); border-radius:5px; padding:6px 9px; }
+select, option{ font-family: var(--font-ui); }
+input[type=checkbox], input[type=radio], input[type=range]{ accent-color: var(--gold); }
+input[type=file]{ font-family: var(--font-ui); color: var(--ink-muted); }
+::file-selector-button{ font:500 13px/1 var(--font-ui); margin-right:10px; padding:7px 12px; border-radius:5px; border:1px solid var(--border); background: var(--panel-2); color: var(--ink-light); cursor:pointer; }

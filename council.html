@@ -18,23 +18,23 @@
   .btn.btn-subtle:hover{ opacity:1; }
   .btn:disabled{ opacity:0.4; cursor:not-allowed; }
   .btn.toggled{ border-color:#a1364a; color:#e79aaa; background:#2a1a20; }
-  #drive-bar{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:9px 24px; border-bottom:1px solid var(--border); background:#191423; }
+  #drive-bar{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:9px 24px; border-bottom:1px solid var(--border); background:#1a120b; }
 
   #house{ flex:1; position:relative; min-height:0; }
   .hint{ color: var(--ink-dim); font-size:12.5px; margin:0; }
   .btn.sm{ font-size:12px; padding:5px 9px; }
   .hud{ position:absolute; z-index:6; }
-  .round{ width:42px; height:42px; border-radius:50%; border:1px solid var(--border); background:rgba(25,20,35,.9); color: var(--gold-soft); font-size:19px; cursor:pointer; position:relative; box-shadow:0 6px 16px rgba(0,0,0,.4); }
+  .round{ width:42px; height:42px; border-radius:50%; border:1px solid var(--border); background:rgba(26,18,11,.9); color: var(--gold-soft); font-size:19px; cursor:pointer; position:relative; box-shadow:0 6px 16px rgba(0, 0, 0,.4); }
   .round:hover, .round:focus-visible{ border-color: var(--gold); }
-  #hud-tl{ left:12px; top:12px; padding:5px 12px; border-radius:16px; background:rgba(21,18,28,.82); border:1px solid var(--border-soft); font-size:12px; }
+  #hud-tl{ left:12px; top:12px; padding:5px 12px; border-radius:16px; background:rgba(20,32,27,.82); border:1px solid var(--border-soft); font-size:12px; }
   #cc-lobby-status{ color: var(--ink-dim); } #cc-lobby-status.ok{ color:#8fbf8a; } #cc-lobby-status.err{ color:#e79aaa; } #cc-lobby-status.busy{ color: var(--gold-soft); }
   #hud-tr{ right:12px; top:12px; display:flex; gap:8px; align-items:flex-start; }
   #gear{ position:relative; }
-  #cc-advanced-panel{ position:absolute; right:0; top:50px; z-index:20; width:290px; flex-direction:column; gap:6px; padding:12px; background: var(--panel); border:1px solid var(--border); border-radius:10px; box-shadow:0 14px 30px rgba(0,0,0,.5); }
+  #cc-advanced-panel{ position:absolute; right:0; top:50px; z-index:20; width:290px; flex-direction:column; gap:6px; padding:12px; background: var(--panel); border:1px solid var(--border); border-radius:10px; box-shadow:0 14px 30px rgba(0, 0, 0,.5); }
   #cc-advanced-panel label{ font-size:11px; color: var(--ink-dim); }
   #cc-advanced-panel input{ background: var(--bg); border:1px solid var(--border); color: var(--ink-light); padding:7px 9px; border-radius:5px; font-size:12px; font-family: var(--font-mono); }
   #voicebar{ position:absolute; z-index:6; top:12px; left:50%; transform:translateX(-50%); max-width:calc(100% - 300px); display:flex; align-items:center; gap:6px; flex-wrap:wrap;
-    padding:5px 6px 5px 14px; border:1px solid var(--gold); border-radius:22px; background:rgba(34,28,48,.94); box-shadow:0 8px 22px rgba(0,0,0,.45); font-size:13px; color: var(--gold-soft); }
+    padding:5px 6px 5px 14px; border:1px solid var(--gold); border-radius:22px; background:rgba(46,32,22,.94); box-shadow:0 8px 22px rgba(0, 0, 0,.45); font-size:13px; color: var(--gold-soft); }
   #voicebar .btn{ border-radius:16px; }
   #voicebar[hidden]{ display:none; }
 
@@ -43,27 +43,27 @@
   #map.dragging{ cursor:grabbing; }
   #castle{ position:absolute; inset:0; width:100%; height:100%; display:block; user-select:none; }
   #castle text{ font-family: var(--font-display); text-anchor:middle; pointer-events:none; }
-  #castle .lbl{ fill:#efe6d1; } #castle .gold{ fill:#e2c583; } #castle .ttl{ fill:#2c2318; } #castle .sub{ fill:#6b5a3c; font-style:italic; }
+  #castle .lbl{ fill:#efe6d1; } #castle .gold{ fill:#f0d591; } #castle .ttl{ fill:#2c2318; } #castle .sub{ fill:#6b5a3c; font-style:italic; }
   #castle .note{ fill:#e2d5b5; font-style:italic; opacity:.88; } #castle .note.dark{ fill:#4a3a22; opacity:1; }
   #castle .prop, #castle .seat, #castle .tobj, #castle .table-plus, #castle .portrait{ cursor:pointer; }
   #castle .prop{ transition: filter .15s; }
   #castle .prop:hover, #castle .prop:focus-visible, #castle .tobj:hover, #castle .tobj:focus-visible, #castle .portrait:hover, #castle .portrait:focus-visible, #castle .table-plus:hover, #castle .table-plus:focus-visible{ filter: drop-shadow(0 0 7px #ffd98a) drop-shadow(0 0 2px #ffd98a); outline:none; }
   #castle .seat .ring{ fill:none; stroke:transparent; stroke-width:4; }
-  #castle .seat.free .ring{ stroke:#e2c583; stroke-dasharray:6 6; opacity:0; transition:opacity .15s; }
-  #castle .seat.free .plus{ opacity:0; transition:opacity .15s; fill:#e2c583; font-family: var(--font-ui); font-size:34px; }
+  #castle .seat.free .ring{ stroke:#f0d591; stroke-dasharray:6 6; opacity:0; transition:opacity .15s; }
+  #castle .seat.free .plus{ opacity:0; transition:opacity .15s; fill:#f0d591; font-family: var(--font-ui); font-size:34px; }
   #castle .seat.free:hover .ring, #castle .seat.free:focus-visible .ring, #castle .seat.free:hover .plus, #castle .seat.free:focus-visible .plus{ opacity:1; }
-  #castle .seat.free .hit{ fill:rgba(21,18,28,0); } #castle .seat.free:hover .hit{ fill:rgba(21,18,28,.45); }
-  #castle .seat.taken .ring{ stroke:#4a3d63; } #castle .seat.mine .ring{ stroke:#e2c583; stroke-width:6; }
+  #castle .seat.free .hit{ fill:rgba(20,32,27,0); } #castle .seat.free:hover .hit{ fill:rgba(20,32,27,.45); }
+  #castle .seat.taken .ring{ stroke:#5a452e; } #castle .seat.mine .ring{ stroke:#f0d591; stroke-width:6; }
   #castle .seat.speaking .ring{ stroke:#8fbf8a; stroke-width:7; }
   #castle .seat.away{ opacity:.5; }
   #castle .seat:focus-visible .ring{ stroke:#ffd98a; opacity:1; }
-  #castle .tag rect{ fill:rgba(21,18,28,.85); } #castle .tag text{ fill:#efe6d1; font-family: var(--font-ui); }
+  #castle .tag rect{ fill:rgba(20,32,27,.85); } #castle .tag text{ fill:#efe6d1; font-family: var(--font-ui); }
   #castle .badge text{ fill:#fff; font-family: var(--font-ui); font-weight:bold; }
   #zoom{ left:14px; bottom:14px; display:flex; flex-direction:column; gap:6px; }
-  #zoom button{ width:38px; height:38px; border-radius:8px; border:1px solid var(--border); background:rgba(30,26,41,.92); color: var(--gold-soft); font-size:19px; cursor:pointer; }
+  #zoom button{ width:38px; height:38px; border-radius:8px; border:1px solid var(--border); background:rgba(33,23,15,.92); color: var(--gold-soft); font-size:19px; cursor:pointer; }
   #zoom button:hover{ border-color: var(--gold); }
   #maphint{ left:64px; bottom:14px; max-width:min(560px, calc(100% - 430px)); display:flex; align-items:center; gap:8px; padding:7px 6px 7px 12px; border-radius:9px;
-    background:rgba(30,26,41,.9); border:1px solid var(--border-soft); color: var(--ink-muted); font-size:12px; }
+    background:rgba(33,23,15,.9); border:1px solid var(--border-soft); color: var(--ink-muted); font-size:12px; }
   #maphint[hidden]{ display:none; }
   #maphint .x{ width:28px; height:28px; font-size:14px; flex:none; }
 
@@ -76,13 +76,13 @@
 
   /* Raaf */
   #raven{ position:relative; flex:none; }
-  #raven-btn{ position:relative; width:42px; height:42px; border-radius:50%; background: linear-gradient(160deg,#241d33,#1a1524);
+  #raven-btn{ position:relative; width:42px; height:42px; border-radius:50%; background: linear-gradient(160deg,#23382b,#1c130d);
     border:1px solid var(--border-soft); font-size:23px; cursor:pointer; }
   #raven-btn:hover{ border-color: var(--gold); }
   #raven-badge{ position:absolute; top:-3px; right:-3px; min-width:18px; height:18px; padding:0 4px; border-radius:9px; background:#a1364a;
-    border:1.5px solid #15121c; color:#fff; font-size:10px; font-weight:bold; display:none; align-items:center; justify-content:center; font-family: var(--font-mono); }
+    border:1.5px solid #14201b; color:#fff; font-size:10px; font-weight:bold; display:none; align-items:center; justify-content:center; font-family: var(--font-mono); }
   #raven-panel{ position:absolute; right:0; top:50px; z-index:20; width:min(380px,80vw); padding:14px; background: var(--panel); border:1px solid var(--border);
-    border-radius:10px; box-shadow:0 14px 30px rgba(0,0,0,.5); }
+    border-radius:10px; box-shadow:0 14px 30px rgba(0, 0, 0,.5); }
   #raven-panel[hidden]{ display:none; }
   .scroll-list{ list-style:none; margin:0; padding:0; display:grid; gap:8px; }
   .scroll-list li{ padding:8px 10px; background: linear-gradient(180deg,#efe6d1,#e2d5b5); color: var(--parchment-ink); border-radius:6px; font-size:13px; }
@@ -101,9 +101,9 @@
   .member .w{ font-size:11.5px; color: var(--ink-dim); }
 
   .member .role{ font-size:11px; padding:1px 8px; border-radius:9px; border:1px solid var(--border); color: var(--ink-muted); }
-  .member .role.highwizard{ border-color: var(--gold); color: var(--gold-soft); background:#2a2338; }
+  .member .role.highwizard{ border-color: var(--gold); color: var(--gold-soft); background:#3b2a1b; }
   .member .role.apprentice{ color: var(--ink-dim); }
-  .member .dot{ display:inline-block; width:8px; height:8px; border-radius:50%; background:#4a4060; margin-right:5px; }
+  .member .dot{ display:inline-block; width:8px; height:8px; border-radius:50%; background:#5a452e; margin-right:5px; }
   .member .dot.on{ background:#8fbf8a; }
   .member.off canvas{ opacity:.45; }
   .member .admin{ display:grid; gap:6px; width:100%; margin-top:6px; padding-top:8px; border-top:1px solid var(--border-soft); }
@@ -119,7 +119,7 @@
 
   /* Chat: zwevend kader rechtsonder, inklapbaar */
   #chat{ right:14px; bottom:14px; width:320px; height:300px; display:flex; flex-direction:column; border:1px solid var(--border); border-radius:12px;
-    background:rgba(25,20,35,.95); box-shadow:0 14px 34px rgba(0,0,0,.55); cursor:auto; }
+    background:rgba(26,18,11,.95); box-shadow:0 14px 34px rgba(0, 0, 0,.55); cursor:auto; }
   #chat[hidden]{ display:none; }
   #chat .chat-head{ display:flex; align-items:center; padding:8px 6px 4px 14px; }
   #chat h3{ flex:1; font-family: var(--font-display); color: var(--gold-soft); font-size:14px; font-weight:normal; margin:0; }
@@ -137,20 +137,20 @@
   #chat-unread:empty{ display:none; }
 
   /* Uitdagingen */
-  #cc-context-menu{ position:fixed; z-index:60; background: var(--panel); border:1px solid var(--border); border-radius:7px; padding:4px; box-shadow:0 10px 24px rgba(0,0,0,0.45); }
+  #cc-context-menu{ position:fixed; z-index:60; background: var(--panel); border:1px solid var(--border); border-radius:7px; padding:4px; box-shadow:0 10px 24px rgba(0, 0, 0,0.45); }
   .cc-context-item{ display:block; width:100%; text-align:left; white-space:nowrap; font-size:13px; color: var(--ink-light); background:none; border:none; padding:8px 12px; border-radius:5px; cursor:pointer; font-family: var(--font-ui); }
-  .cc-context-item:hover{ background:#2a2338; }
+  .cc-context-item:hover{ background:#3b2a1b; }
   #cc-challenge-banner{ position:fixed; top:14px; left:50%; transform:translateX(-50%); z-index:70; display:flex; align-items:center; gap:14px; flex-wrap:wrap; max-width:90vw;
-    background: linear-gradient(180deg,#2f2743,#251f38); border:1px solid var(--gold); border-radius:10px; padding:12px 16px; box-shadow:0 12px 28px rgba(0,0,0,0.5); font-size:13.5px; color: var(--gold-soft); }
+    background: linear-gradient(#5a3f22,#3d2915); border:1px solid var(--gold); border-radius:10px; padding:12px 16px; box-shadow:0 12px 28px rgba(0, 0, 0,0.5); font-size:13.5px; color: var(--gold-soft); }
   #cc-challenge-status{ position:fixed; top:14px; left:50%; transform:translateX(-50%); z-index:69; background: var(--panel); border:1px solid var(--border-soft); border-radius:8px; padding:8px 14px; font-size:12.5px; color: var(--ink-muted); }
   #cc-challenge-status.ok{ color:#7fbf7f; border-color:#3d5c3d; } #cc-challenge-status.err{ color:#e08a8a; border-color:#5c3d3d; } #cc-challenge-status.busy{ color: var(--gold-soft); }
 
 
   /* ---------- Dialogen (keuzemenu, thread) ---------- */
   dialog.pop{ border:1px solid var(--border); border-radius:14px; background: var(--panel); color: var(--ink-light); padding:0; width:min(960px,94vw); max-height:88vh;
-    box-shadow:0 24px 60px rgba(0,0,0,.55); }
+    box-shadow:0 24px 60px rgba(0, 0, 0,.55); }
   dialog.pop[open]{ display:flex; flex-direction:column; }
-  dialog.pop::backdrop{ background:rgba(10,7,16,.6); }
+  dialog.pop::backdrop{ background:rgba(10,14,12,.6); }
   .pop-head{ display:flex; align-items:flex-start; gap:12px; padding:16px 18px 10px; border-bottom:1px solid var(--border-soft); }
   .pop-head h2{ font-family: var(--font-display); font-weight:normal; color: var(--gold-soft); font-size:21px; margin:0; flex:1; min-width:0; }
   .pop-head .sub{ display:block; font: 12px var(--font-ui); color: var(--ink-dim); margin-top:3px; }
@@ -159,7 +159,7 @@
   .pop-body{ overflow:auto; padding:14px 18px 18px; }
   .tabs{ display:flex; gap:6px; flex-wrap:wrap; }
   .tab{ border:1px solid var(--border-soft); background: var(--panel-2); color: var(--ink-muted); border-radius:16px; padding:6px 13px; font-size:12.5px; cursor:pointer; text-decoration:none; }
-  .tab[aria-selected=true]{ border-color: var(--gold); color: var(--gold-soft); background:#2a2338; }
+  .tab[aria-selected=true]{ border-color: var(--gold); color: var(--gold-soft); background:#3b2a1b; }
   .tab:hover{ border-color: var(--gold); }
   .picklist{ display:grid; gap:5px; margin-top:12px; max-height:52vh; overflow:auto; }
   .pick{ display:grid; grid-template-columns:26px minmax(0,1fr) auto; gap:10px; align-items:center; text-align:left; padding:8px 10px; border-radius:8px;
@@ -189,10 +189,10 @@
   .doc{ font-size:14px; line-height:1.6; color: var(--ink-light); max-width:78ch; }
   .doc h1,.doc h2,.doc h3,.doc h4{ font-family: var(--font-display); font-weight:normal; color: var(--gold-soft); line-height:1.2; margin:1.2em 0 .4em; }
   .doc h1{ font-size:24px; } .doc h2{ font-size:19px; } .doc h3{ font-size:16px; } .doc h4{ font-size:14px; }
-  .doc p, .doc ul, .doc ol{ margin:.5em 0; } .doc code{ font-family: var(--font-mono); font-size:12.5px; background:#15121c; padding:1px 4px; border-radius:3px; }
+  .doc p, .doc ul, .doc ol{ margin:.5em 0; } .doc code{ font-family: var(--font-mono); font-size:12.5px; background:#14201b; padding:1px 4px; border-radius:3px; }
   .doc table{ border-collapse:collapse; width:100%; font-size:12.5px; margin:.7em 0; display:block; overflow-x:auto; }
   .doc th, .doc td{ border:1px solid var(--border-soft); padding:5px 7px; text-align:left; vertical-align:top; }
-  .doc th{ color: var(--gold-soft); background:#1d1828; }
+  .doc th{ color: var(--gold-soft); background:#1f150e; }
   .doc blockquote{ border-left:3px solid var(--gold); margin:.6em 0; padding:2px 12px; color: var(--ink-muted); }
   .doc hr{ border:0; border-top:1px solid var(--border-soft); margin:1.2em 0; }
   .doc a{ color: var(--gold-soft); }
@@ -232,7 +232,7 @@
             <linearGradient id="g-chairWood" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5c3a20"/><stop offset="100%" stop-color="#3a2411"/></linearGradient>
             <g id="chair"><rect x="-32" y="-26" width="46" height="52" rx="10" fill="url(#g-chairWood)" stroke="#20130a" stroke-width="2"/><rect x="10" y="-30" width="15" height="60" rx="6" fill="#4a2e17" stroke="#20130a" stroke-width="2"/><rect x="-25" y="-19" width="28" height="38" rx="7" fill="#7a5330" opacity="0.55"/></g>
           
-            <pattern id="g-tiles" width="80" height="80" patternUnits="userSpaceOnUse"><rect width="80" height="80" fill="#3b3346"/><rect x="2" y="2" width="76" height="76" rx="4" fill="#453c52"/></pattern>
+            <pattern id="g-tiles" width="80" height="80" patternUnits="userSpaceOnUse"><rect width="80" height="80" fill="#4a3827"/><rect x="2" y="2" width="76" height="76" rx="4" fill="#54432f"/></pattern>
             <radialGradient id="g-stone" cx="40%" cy="35%" r="70%"><stop offset="0%" stop-color="#a39a8a"/><stop offset="100%" stop-color="#6d665a"/></radialGradient>
             <g id="pchair"><use href="#chair" transform="scale(1.25)"/></g>
           
@@ -331,11 +331,15 @@
 <dialog class="pop" id="dlg-pick" aria-labelledby="pick-h"></dialog>
 <dialog class="pop" id="dlg-thread" aria-labelledby="thread-h"></dialog>
 
+<script src="shared/three.min.js"></script>
+<script src="shared/hat-model.js"></script>
 <script src="shared/hat-avatar.js"></script>
 <script src="shared/rules-text.js"></script>
 <script src="shared/rules-glossary.js"></script>
 <script src="shared/card-render.js"></script>
 <script src="shared/council-castle.js"></script>
+<script src="shared/roadmap-data.js"></script>
+<script src="shared/roadmap-view.js"></script>
 <script src="shared/drive-auth.js"></script>
 <script>
 (function(){
@@ -387,6 +391,14 @@
   let voiceRoom = null;          // room waarin we voice gejoind hebben (of aan het joinen zijn)
   let localStream = null, micMuted = false, deafened = false;
   let outgoingChallenge = null, incomingChallenge = null;
+  // Plaats terugnemen na een serverherstart (Render herstart of laat een gratis dienst inslapen: dan is de hele
+  // toestand op de relay weg en stonden iedereen tegelijk "recht"). We onthouden per tabblad waar we zaten; na een
+  // herverbinding nemen we die plaats terug als ze vrij is. Bewust opstaan wist dit. Zie ook HEARTBEAT_MS.
+  const SEAT_MEMO_KEY = "wizards_council_seat_v1", SEAT_MEMO_MAX_MS = 15 * 60 * 1000;
+  const HEARTBEAT_MS = 2 * 60 * 1000; // Render telt enkel berichten van de client als activiteit (geen pongs)
+  let restoreSeatPending = false, heartbeatTimer = null;
+  function seatMemo(){ try { const m = JSON.parse(sessionStorage.getItem(SEAT_MEMO_KEY) || "null"); return m && m.seat && Date.now() - m.t < SEAT_MEMO_MAX_MS ? m : null; } catch (e){ return null; } }
+  function setSeatMemo(seat){ try { if (seat) sessionStorage.setItem(SEAT_MEMO_KEY, JSON.stringify({ seat, t: Date.now() })); else sessionStorage.removeItem(SEAT_MEMO_KEY); } catch (e){} }
   let raven = { commits: [], error: null };
   const knownPeerNames = new Map();
   const peers = new Map();       // peerId -> { pc, audioEl, name, speaking, connState }
@@ -406,9 +418,16 @@
     if (!id){ bar.hidden = true; return; }
     bar.hidden = false;
     const own = state.seats[id] && state.seats[id].peerId === myPeerId;
-    const n = peers.size, ok = [...peers.values()].filter(p => p.connState === "connected").length;
+    // Bezetting van deze plek (zoals op de kaart: wie even weg is, telt mee) en, apart, de stemverbindingen met de
+    // anderen. Vroeger stond hier enkel "1/1 verbonden" (de WebRTC-teller zonder jezelf), wat las als "1 van 1 aanwezig".
+    const place = placeOf(id), total = state.places[place] || 0;
+    const seated = seatsIn(place).filter(sid => state.seats[sid]).length;
+    const live = [...peers.entries()].filter(([, p]) => p.connState === "connected"), n = peers.size;
+    const names = live.map(([pid, p]) => p.name || knownPeerNames.get(pid) || ((state.members || []).find(m => m.peerId === pid) || {}).name || "iemand"), who = names.length > 3 ? names.length + " anderen" : names.join(", ");
+    const voice = live.length ? ` · 🔊 je hoort ${who}` + (live.length < n ? ` (nog ${n - live.length} verbinden…)` : "")
+      : (n || seated > 1) ? " · 🔊 verbinden…" : " · nog alleen";
     $("voice-label").textContent = own
-      ? `🎙️ Je zit ${PLACE_LABEL[placeOf(id)]}` + (n ? ` · ${ok}/${n} verbonden` : " · nog alleen") + (localStream ? "" : " · zonder microfoon (je luistert mee)")
+      ? `🎙️ Je zit ${PLACE_LABEL[place]} · ${seated}/${total} bezet` + voice + (localStream ? "" : " · zonder microfoon (je luistert mee)")
       : `🎙️ Je zit ${PLACE_LABEL[placeOf(id)]}, maar vanuit een ander venster. Klik op je plaats om ze hierheen te halen.`;
     $("btn-mute").disabled = !own || !localStream;
     $("btn-deafen").disabled = !own;
@@ -427,7 +446,7 @@
     let cfg; try { cfg = HatAvatar.getConfig(name); } catch (e){ return ""; }
     const key = name + "|" + JSON.stringify(cfg);
     if (hatCache.has(key)) return hatCache.get(key);
-    const c = document.createElement("canvas"); c.width = 112; c.height = 112;
+    const c = document.createElement("canvas"); c.width = 224; c.height = 224;
     let url = "";
     try { HatAvatar.renderCircle(c, cfg); url = c.toDataURL("image/png"); } catch (e){ url = ""; }
     hatCache.set(key, url);
@@ -449,7 +468,7 @@
     const cls = "seat taken" + (isMine ? " mine" : "") + (s.away ? " away" : "") + (speaking ? " speaking" : "");
     const href = hatHref(s.name);
     return `<g class="${cls}" data-seat="${id}" role="button" tabindex="0" aria-label="${esc(title)}"><title>${esc(title)}</title>
-      <circle cx="${x}" cy="${y}" r="${R}" fill="#15121c"/>${href ? `<image href="${href}" x="${x - R}" y="${y - R}" width="${2 * R}" height="${2 * R}" clip-path="url(#clipSeat)"/>` : ""}
+      <circle cx="${x}" cy="${y}" r="${R}" fill="#14201b"/>${href ? `<image href="${href}" x="${x - R}" y="${y - R}" width="${2 * R}" height="${2 * R}" clip-path="url(#clipSeat)"/>` : ""}
       <circle class="ring" cx="${x}" cy="${y}" r="${R}"/>${own && micMuted ? `<text x="${x + 30}" y="${y + 34}" font-size="20">🔇</text>` : ""}
       ${nameTag(x, y + R + 6, s.name + (isMine ? " (jij)" : ""))}</g>`;
   }
@@ -467,22 +486,22 @@
       const label = (t.num ? t.num + " " : "") + (t.title.length > 22 ? t.title.slice(0, 20) + "…" : t.title), w = Math.max(70, label.length * 7.6 + 18), n = noteCount(t);
       const item = esc(JSON.stringify({ kind: t.kind, ref: t.ref, title: t.title, num: t.num || "" }));
       out += `<g class="tobj${t.name === myName ? " mine" : ""}" data-item="${item}" role="button" tabindex="0" aria-label="${esc((KIND[t.kind] ? KIND[t.kind].label : "") + ": " + t.title + ", gelegd door " + t.name)}"><title>${esc(t.title)} — gelegd door ${esc(t.name)}. Klik voor de notities.</title>
-        <g transform="rotate(${t.kind === "kaart" ? -4 : 3} ${x} ${y})"><rect x="${x - w / 2}" y="${y - 22}" width="${w}" height="44" rx="4" fill="#efe6d1" stroke="${t.name === myName ? "#e2c583" : "#8f7d4f"}" stroke-width="${t.name === myName ? 3 : 1.5}"/>
+        <g transform="rotate(${t.kind === "kaart" ? -4 : 3} ${x} ${y})"><rect x="${x - w / 2}" y="${y - 22}" width="${w}" height="44" rx="4" fill="#efe6d1" stroke="${t.name === myName ? "#f0d591" : "#8f7d4f"}" stroke-width="${t.name === myName ? 3 : 1.5}"/>
         <text x="${x}" y="${y - 4}" font-size="15">${KIND[t.kind] ? KIND[t.kind].icon : "?"}</text><text x="${x}" y="${y + 15}" font-size="12.5" style="fill:#2c2318">${esc(label)}</text></g>
         ${n ? `<g class="badge"><circle cx="${x + w / 2 - 2}" cy="${y - 22}" r="11" fill="#3f6b4a"/><text x="${x + w / 2 - 2}" y="${y - 18}" font-size="12">${n}</text></g>` : ""}</g>`;
     });
     if (atTable()) out += `<g class="table-plus" role="button" tabindex="0" aria-label="${myTableItem() ? "Iets anders op tafel leggen" : "Iets op tafel leggen"}"><title>${myTableItem() ? "Iets anders op tafel leggen (vervangt wat je nu hebt liggen)" : "Iets op tafel leggen"}</title>
-      <circle cx="${T.cx}" cy="${T.cy}" r="34" fill="#15121c" stroke="#e2c583" stroke-width="3"/><path d="M${T.cx - 22} ${T.cy - 4} Q${T.cx} ${T.cy - 24} ${T.cx + 22} ${T.cy - 4} Q${T.cx} ${T.cy + 16} ${T.cx - 22} ${T.cy - 4}Z" fill="none" stroke="#e2c583" stroke-width="2.5"/>
-      <circle cx="${T.cx}" cy="${T.cy - 4}" r="7" fill="#e2c583"/><circle cx="${T.cx}" cy="${T.cy - 4}" r="2.8" fill="#15121c"/><path d="M${T.cx} ${T.cy + 14} v12 M${T.cx - 6} ${T.cy + 20} h12" stroke="#e2c583" stroke-width="2.5" stroke-linecap="round"/></g>`;
+      <circle cx="${T.cx}" cy="${T.cy}" r="34" fill="#14201b" stroke="#f0d591" stroke-width="3"/><path d="M${T.cx - 22} ${T.cy - 4} Q${T.cx} ${T.cy - 24} ${T.cx + 22} ${T.cy - 4} Q${T.cx} ${T.cy + 16} ${T.cx - 22} ${T.cy - 4}Z" fill="none" stroke="#f0d591" stroke-width="2.5"/>
+      <circle cx="${T.cx}" cy="${T.cy - 4}" r="7" fill="#f0d591"/><circle cx="${T.cx}" cy="${T.cy - 4}" r="2.8" fill="#14201b"/><path d="M${T.cx} ${T.cy + 14} v12 M${T.cx - 6} ${T.cy + 20} h12" stroke="#f0d591" stroke-width="2.5" stroke-linecap="round"/></g>`;
     // portretten in de galerij: alle leden (of wie online is), kaars brandt bij wie in het huis is
     const online = new Map(state.members.map(m => [m.name.toLowerCase(), m]));
     const names = (members && members.length ? members.map(m => m.name) : []).concat(state.members.map(m => m.name)).filter((n, i, a) => a.findIndex(x => x.toLowerCase() === n.toLowerCase()) === i);
     names.slice(0, CASTLE.PORTRAITS.length).forEach((name, i) => {
       const [x, y] = CASTLE.PORTRAITS[i], on = online.get(name.toLowerCase()), href = hatHref(name);
       out += `<g class="portrait" data-portrait="${esc(name)}" role="button" tabindex="0" aria-label="Portret van ${esc(name)}${on ? ", in het huis" : ""}"><title>${esc(name)}${on ? " — " + whereText(on.seat) + (name === myName ? "" : " (klik om uit te dagen)") : " — niet in het huis"}</title>
-        <rect x="${x - 30}" y="${y}" width="60" height="70" rx="3" fill="url(#gGold)" stroke="#6b4a12" stroke-width="2"/><rect x="${x - 23}" y="${y + 7}" width="46" height="46" fill="#2a2338"/>
+        <rect x="${x - 30}" y="${y}" width="60" height="70" rx="3" fill="url(#gGold)" stroke="#6b4a12" stroke-width="2"/><rect x="${x - 23}" y="${y + 7}" width="46" height="46" fill="#3b2a1b"/>
         ${href ? `<image href="${href}" x="${x - 21}" y="${y + 9}" width="42" height="42" opacity="${on ? 1 : .55}"/>` : ""}
-        <rect x="${x - 27}" y="${y + 56}" width="54" height="11" fill="#2c2318"/><text x="${x}" y="${y + 65}" font-size="9.5" style="fill:#e2c583;font-family:var(--font-ui)">${esc(name.length > 9 ? name.slice(0, 8) + "…" : name)}</text>
+        <rect x="${x - 27}" y="${y + 56}" width="54" height="11" fill="#2c2318"/><text x="${x}" y="${y + 65}" font-size="9.5" style="fill:#f0d591;font-family:var(--font-ui)">${esc(name.length > 9 ? name.slice(0, 8) + "…" : name)}</text>
         ${on ? `<circle cx="${x + 26}" cy="${y - 2}" r="8" fill="url(#gGlow)"/><circle cx="${x + 26}" cy="${y - 2}" r="3" fill="#ffd27a"/>` : ""}</g>`;
     });
     // je eigen hoed in de spiegel
@@ -490,7 +509,7 @@
     if (mh) out += `<image href="${mh}" x="${M.cx - 38}" y="${M.cy - 40}" width="76" height="76" opacity=".92" style="pointer-events:none"/>`;
     // bolletje bij de raaf
     const un = ravenUnseen();
-    if (un) out += `<g class="badge" style="pointer-events:none"><circle cx="${CASTLE.RAVEN.x + 34}" cy="${CASTLE.RAVEN.y - 26}" r="14" fill="#a1364a" stroke="#15121c" stroke-width="2"/><text x="${CASTLE.RAVEN.x + 34}" y="${CASTLE.RAVEN.y - 21}" font-size="14">${un}</text></g>`;
+    if (un) out += `<g class="badge" style="pointer-events:none"><circle cx="${CASTLE.RAVEN.x + 34}" cy="${CASTLE.RAVEN.y - 26}" r="14" fill="#a1364a" stroke="#14201b" stroke-width="2"/><text x="${CASTLE.RAVEN.x + 34}" y="${CASTLE.RAVEN.y - 21}" font-size="14">${un}</text></g>`;
     g.innerHTML = out;
   }
   const renderScenes = () => renderLive();
@@ -682,7 +701,7 @@
     const R = CASTLE.ROOMS[room]; if (R) zoomToBox(R.box, 40);
   }
   function openDialog(id){ const d = $(id); if (!d.open) d.showModal(); }
-  function openLibrary(){ openDialog("dlg-lib"); if (libTab === "archief" && !councilLoaded) loadCouncil(); renderLibrary(); }
+  function openLibrary(){ openDialog("dlg-lib"); if ((libTab === "archief" || libTab === "roadmap") && !councilLoaded) loadCouncil(); renderLibrary(); }
   function openMembers(){ openDialog("dlg-members"); renderMembers(); if (drivePassword) loadMembers(); }
   function openGuests(){ openDialog("dlg-guests"); renderWho(); }
   function openHatEditor(){
@@ -804,7 +823,7 @@
     andere: { icon: "✒️", label: "Andere", plural: "Andere", dit: "dit onderwerp" }
   };
   let collection = [], council = { threads: {} }, councilError = null, councilLoaded = false;
-  let roadmapMd = null, roadmapErr = null;
+  let roadmapView = null, roadmapHost = null; // ROADMAP 3.9: de roadmap-kaart in de bibliotheek (shared/roadmap-view.js)
   let libTab = "spelregels", arch = { kind: "", meeting: "", q: "" };
   let pick = { tab: "kaart", q: "", other: "" };
   let openItem = null, editingNote = null, editDraft = "", confirmDel = null;
@@ -819,7 +838,7 @@
   const atTable = () => { const id = mySeatId(); return !!(id && id.startsWith("tafel-") && state.seats[id].peerId === myPeerId); };
   const myTableItem = () => (state.table || []).find(t => t.name === myName) || null;
 
-  // ---- Bronnen: spelregels (rules-text.js) en ROADMAP.md (mee gepubliceerd) ----
+  // ---- Bronnen: spelregels (rules-text.js) en de roadmap (roadmap-data.js, uit roadmap.json) ----
   function rulesSections(){
     if (typeof RULES_MARKDOWN !== "string") return [];
     const out = []; let cur = null;
@@ -830,24 +849,15 @@
     });
     return out;
   }
+  // Roadmapstappen voor de tafel en het archief. ref = het blijvende stap-id uit roadmap.json (sinds 3.9);
+  // threads van daarvoor hingen aan slug(titel) en worden via findRoadmapStep ook nog herkend.
+  const STATUS_LABEL = { gepland: "gepland", volgende: "volgende", bezig: "bezig", klaar: "klaar", geparkeerd: "geparkeerd" };
   function roadmapSteps(){
-    if (!roadmapMd) return [];
-    const out = [];
-    roadmapMd.split(/\r?\n/).forEach(l => {
-      const m = l.match(/^\|\s*(\d+\.\d+)\s*(✅)?\s*\|\s*([^|]+)\|/);
-      if (!m) return;
-      const text = m[3].trim(), bold = text.match(/\*\*([^*]+)\*\*/);
-      let title = bold ? bold[1] : text.replace(/[`*]/g, "").split(/(?<=\.)\s|\s\(/)[0];
-      title = title.replace(/\.$/, "").slice(0, 90);
-      out.push({ num: m[1], done: !!m[2], title, ref: slug(title), text });
-    });
-    return out;
+    const R = window.ROADMAP; if (!R || !Array.isArray(R.steps)) return [];
+    return R.steps.slice().sort((a, b) => String(a.num).localeCompare(String(b.num), "nl", { numeric: true }))
+      .map(st => ({ num: st.num, done: st.status === "klaar", status: st.status, title: st.title, ref: st.id, step: st }));
   }
-  async function loadRoadmap(){
-    try { const r = await fetch("ROADMAP.md", { cache: "no-cache" }); if (!r.ok) throw new Error("HTTP " + r.status); roadmapMd = await r.text(); roadmapErr = null; }
-    catch (e){ roadmapMd = null; roadmapErr = e && e.message ? e.message : "onbekend"; }
-    if ($("dlg-lib").open) renderLibrary();
-  }
+  function findRoadmapStep(ref){ return roadmapSteps().find(x => x.ref === ref || slug(x.title) === ref) || null; }
 
   // ---- Apps Script ----
   function friendlyErr(e){
@@ -893,7 +903,7 @@
       return rulesSections().filter(s => !q || s.title.toLowerCase().includes(q)).map(s => ({ kind: "document", ref: s.ref, title: s.title, sub: "" }));
     }
     if (pick.tab === "roadmap"){
-      return roadmapSteps().filter(s => !q || (s.num + " " + s.title).toLowerCase().includes(q)).map(s => ({ kind: "roadmap", ref: s.ref, title: s.title, num: s.num, sub: s.done ? "klaar" : "" }));
+      return roadmapSteps().filter(s => !q || (s.num + " " + s.title).toLowerCase().includes(q)).map(s => ({ kind: "roadmap", ref: s.ref, title: s.title, num: s.num, sub: STATUS_LABEL[s.status] || "" }));
     }
     // andere: bestaande vrije onderwerpen uit het archief
     return Object.values(council.threads).filter(t => t.kind === "andere" && (!q || String(t.title).toLowerCase().includes(q))).map(t => ({ kind: "andere", ref: t.ref, title: t.title, sub: "uit het archief" }));
@@ -902,7 +912,7 @@
     const d = $("dlg-pick");
     const opts = pickOptions();
     let body;
-    if (pick.tab === "roadmap" && !roadmapMd) body = `<p class="hint">De roadmap staat nog niet op de site (${esc(roadmapErr || "laden…")}). Ze komt mee bij de volgende publicatie.</p>`;
+    if (pick.tab === "roadmap" && !window.ROADMAP) body = `<p class="hint">De roadmap is niet geladen (shared/roadmap-data.js ontbreekt).</p>`;
     else if (pick.tab === "kaart" && !collection.length) body = `<p class="hint">Geen kaarten geladen.</p>`;
     else body = opts.length ? opts.map((o, i) => `<button type="button" class="pick" data-pick="${i}"><span aria-hidden="true">${KIND[o.kind].icon}</span><span>${esc(o.num ? o.num + " " : "")}${esc(o.title)}${o.sub ? `<br><small>${esc(o.sub)}</small>` : ""}</span><span class="cnt">${noteCount(o) ? "💬 " + noteCount(o) : ""}</span></button>`).join("")
       : `<p class="hint">Niets gevonden.</p>`;
@@ -939,9 +949,15 @@
       return sec && typeof renderRulesMarkdown === "function" ? `<div class="doc" style="max-height:60vh;overflow:auto">${renderRulesMarkdown(sec.md)}</div>` : `<p class="hint">Dit hoofdstuk staat niet (meer) in de spelregels.</p>`;
     }
     if (it.kind === "roadmap"){
-      const st = roadmapSteps().find(x => x.ref === it.ref);
-      if (!st) return `<p class="hint">${roadmapMd ? "Deze stap staat niet (meer) op de roadmap." : "De roadmap is nog niet geladen."}</p>`;
-      return `<div class="doc"><p><b>${esc(st.num)}${st.done ? " ✅" : ""}</b> ${typeof rulesInline === "function" ? rulesInline(st.text) : esc(st.text)}</p>${it.num && it.num !== st.num ? `<p class="hint">Op tafel gelegd als ${esc(it.num)}; nu ${esc(st.num)}.</p>` : ""}</div>`;
+      const st = findRoadmapStep(it.ref);
+      if (!st) return `<p class="hint">${window.ROADMAP ? "Deze stap staat niet (meer) op de roadmap." : "De roadmap is niet geladen."}</p>`;
+      const s = st.step, R = window.ROADMAP, ph = (R.phases || []).find(p => p.id === s.phase) || {};
+      const sc = (window.RoadmapView && RoadmapView.STATUS[s.status]) || { label: s.status, color: "#bdb192" };
+      const md = t => window.RoadmapView ? RoadmapView.md(t) : `<p>${esc(t)}</p>`;
+      return `<div class="doc"><p><b>${esc(s.num)}</b> · fase ${esc(ph.num)} (${esc(ph.short || ph.name || "")}) · <span style="background:${sc.color};color:#1b140b;border-radius:9px;padding:0 7px;font-size:12px;font-weight:600">${esc(sc.label)}</span>${s.who ? ` · ${esc(s.who)}` : ""}${s.discuss ? " · 📌" : ""}</p>
+        ${md(s.detail)}${s.outcome ? `<p style="border-left:3px solid var(--gold);padding-left:9px"><small>${esc(ph.outcomeLabel || "Klaar wanneer")}</small><br>${esc(s.outcome)}</p>` : ""}
+        ${it.num && it.num !== s.num ? `<p class="hint">Op tafel gelegd als ${esc(it.num)}; nu ${esc(s.num)}.</p>` : ""}
+        <p class="hint"><a href="roadmap.html#${esc(s.id)}" target="_blank" style="color:var(--gold-soft)">Op de roadmap ↗</a></p></div>`;
     }
     return `<p class="hint" style="font-size:13.5px">Een vrij onderwerp, zonder kaart of document erbij.</p>`;
   }
@@ -1006,10 +1022,23 @@
         ? `<div class="toc">${secs.map(s => `<button type="button" class="tab" data-goto-rule="${esc(s.ref)}">${esc(s.heading)}</button>`).join("")}</div><div class="doc" id="rules-doc">${renderRulesMarkdown(RULES_MARKDOWN)}</div>`
         : `<p class="hint">De spelregels zijn niet geladen.</p>`;
     } else if (libTab === "roadmap"){
-      const link = roadmapMd && (roadmapMd.match(/https:\/\/claude\.ai\/artifact\/[A-Za-z0-9_-]+/) || [])[0];
-      el.innerHTML = roadmapMd
-        ? `${link ? `<p class="hint">Dit is de tekstversie. <a href="${esc(link)}" target="_blank" rel="noopener noreferrer" style="color:var(--gold-soft)">De interactieve roadmap ↗</a></p>` : ""}<div class="doc">${renderRulesMarkdown(roadmapMd)}</div>`
-        : `<p class="hint">De roadmap staat nog niet op de site (${esc(roadmapErr || "laden…")}). Ze komt mee bij de volgende publicatie.</p>`;
+      // Eén keer opbouwen en daarna enkel de notities bijwerken: renderLibrary loopt bij elke wijziging in het huis,
+      // en zo blijven opengeklapte stappen, filters en scrollpositie staan.
+      if (!roadmapHost){
+        roadmapHost = document.createElement("div");
+        roadmapView = window.RoadmapView ? RoadmapView.mount(roadmapHost, {
+          fullLink: "roadmap.html",
+          actions: s => {
+            const it = { kind: "roadmap", ref: s.id, title: s.title, num: s.num };
+            const out = [{ label: "💬 Notities", title: "Open de thread van deze stap (lezen en schrijven)", run(){ openThread(it); } }];
+            if (atTable()) out.push({ label: "🕯️ Leg op tafel", title: "Leg deze stap op de vergadertafel", run(){ putOnTable(it); } });
+            return out;
+          }
+        }) : null;
+        if (!roadmapView) roadmapHost.innerHTML = `<p class="hint">De roadmap-weergave is niet geladen.</p>`;
+      }
+      if (el.firstChild !== roadmapHost || el.childNodes.length !== 1){ el.innerHTML = ""; el.appendChild(roadmapHost); if (roadmapView) roadmapView.refresh(); }
+      if (roadmapView) roadmapView.setThreads(councilLoaded && !councilError ? council.threads : null, councilError || (councilLoaded ? "ok" : "laden"));
     } else {
       const all = Object.values(council.threads);
       const meetings = [...new Set(all.flatMap(t => t.notes.map(n => n.meeting).filter(Boolean)))].sort().reverse();
@@ -1077,6 +1106,18 @@
     $("cc-challenge-banner").style.display = "none"; incomingChallenge = null;
   }
 
+  function rememberOrRestoreSeat(){
+    const id = mySeatId();
+    if (id && state.seats[id].peerId === myPeerId){ restoreSeatPending = false; setSeatMemo(id); return; }
+    if (!restoreSeatPending) return;
+    restoreSeatPending = false; // één poging per verbinding
+    const memo = seatMemo();
+    if (!id && memo && !state.seats[memo.seat] && parseInt(memo.seat.split("-")[1], 10) < (state.places[placeOf(memo.seat)] || 0)){
+      ccSend({ type: "seat-take", seat: memo.seat });
+      setStatus("Verbinding hersteld — je plaats is teruggenomen.", "ok");
+    }
+  }
+
   // ---------- WebSocket ----------
   function setStatus(text, cls){ const el = $("cc-lobby-status"); el.textContent = text; el.className = cls || ""; }
   function ccSend(o){ if (ccSocket && ccSocket.readyState === WebSocket.OPEN){ try { ccSocket.send(JSON.stringify(o)); } catch (e){} } }
@@ -1090,7 +1131,10 @@
     ccSocket = socket;
     socket.addEventListener("open", () => {
       connected = true; setStatus("Verbonden.", "ok");
+      restoreSeatPending = true;
       ccSend({ type: "council-hello", name: myName, clientId: tabId() });
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = setInterval(() => { if (socket === ccSocket) ccSend({ type: "council-ping" }); }, HEARTBEAT_MS);
     });
     socket.addEventListener("message", ev => {
       let m; try { m = JSON.parse(ev.data); } catch (e){ return; }
@@ -1099,6 +1143,7 @@
         case "welcome": myPeerId = m.peerId; break;
         case "council-state":
           state = { places: m.places || state.places, members: m.members || [], seats: m.seats || {}, table: m.table || [] };
+          rememberOrRestoreSeat();
           renderAll(); reconcileVoice(); break;
         case "seat-denied": setStatus(`Die plaats is niet vrij: ${m.reason || "bezet"}.`, "err"); break;
         case "table-denied": setStatus(m.reason || "Dat kan niet op tafel.", "err"); break;
@@ -1122,6 +1167,8 @@
           $("cc-challenge-banner-text").textContent = `⚔️ ${incomingChallenge.name} daagt je uit voor een duel!`;
           $("cc-challenge-banner").style.display = "flex"; break;
         case "challenge-response":
+          // De uitdager trok ze in, of je aanvaardde al op een andere plaats (bv. in de arena).
+          if (m.cancelled){ if (incomingChallenge && incomingChallenge.peerId === m.from){ incomingChallenge = null; $("cc-challenge-banner").style.display = "none"; } break; }
           if (outgoingChallenge && outgoingChallenge.peerId === m.from){
             clearTimeout(outgoingChallenge.timeoutId);
             if (m.accepted){ setChallengeStatus(`${outgoingChallenge.name} aanvaardt de uitdaging — naar de Arena…`, "ok"); startDuel(m.arenaRoom); }
@@ -1136,6 +1183,7 @@
     });
     socket.addEventListener("close", () => {
       if (socket !== ccSocket) return;
+      clearInterval(heartbeatTimer); heartbeatTimer = null;
       connected = false; voiceRoom = null; removeAllPeers(); renderVoicebar();
       if (!ccIntentionalClose){ setStatus("Verbinding verbroken — opnieuw proberen…", "err"); ccReconnectTimer = setTimeout(connect, 2000); }
     });
@@ -1148,7 +1196,7 @@
     if (!connected){ setStatus("Nog niet verbonden — even geduld.", "busy"); return; }
     if (!s){ ccSend({ type: "seat-take", seat: id }); return; }
     if (s.name === myName){
-      if (s.peerId === myPeerId) ccSend({ type: "seat-leave" });
+      if (s.peerId === myPeerId){ setSeatMemo(null); ccSend({ type: "seat-leave" }); }
       else ccSend({ type: "seat-take", seat: id }); // vanuit dit venster overnemen
       return;
     }
@@ -1163,7 +1211,7 @@
     const close = t.closest("[data-close]"); if (close){ $(close.dataset.close).close(); return; }
     if (t.closest(".table-plus")){ openPicker(); return; }
     const obj = t.closest(".tobj"); if (obj){ openThread(JSON.parse(obj.dataset.item)); return; }
-    const lib = t.closest("[data-lib]"); if (lib){ libTab = lib.dataset.lib; if (libTab === "archief" && !councilLoaded) loadCouncil(); renderLibrary(); return; }
+    const lib = t.closest("[data-lib]"); if (lib){ libTab = lib.dataset.lib; if ((libTab === "archief" || libTab === "roadmap") && !councilLoaded) loadCouncil(); renderLibrary(); return; }
     const gr = t.closest("[data-goto-rule]"); if (gr){ const n = (gr.dataset.gotoRule.match(/^spelregels-(\d+)$/) || [])[1]; const h = n ? $("rules-" + n) : null; if (h) h.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     const ak = t.closest("[data-arch-kind]"); if (ak){ arch.kind = ak.dataset.archKind; renderLibrary(); return; }
     const th = t.closest("[data-thread]"); if (th){ openThread(JSON.parse(th.dataset.thread)); return; }
@@ -1254,7 +1302,7 @@
   });
   $("dlg-thread").addEventListener("close", () => { openItem = null; editingNote = null; confirmDel = null; });
   ["dlg-pick", "dlg-thread", "dlg-lib", "dlg-members", "dlg-guests"].forEach(id => $(id).addEventListener("click", e => { if (e.target === $(id)) $(id).close(); }));
-  $("btn-standup").addEventListener("click", () => ccSend({ type: "seat-leave" }));
+  $("btn-standup").addEventListener("click", () => { setSeatMemo(null); ccSend({ type: "seat-leave" }); });
   $("btn-mute").addEventListener("click", () => { micMuted = !micMuted; applyMicMute(); renderVoicebar(); renderScenes(); });
   $("btn-deafen").addEventListener("click", () => { deafened = !deafened; applyDeafen(); renderVoicebar(); });
   $("btn-locate").addEventListener("click", () => {
@@ -1319,7 +1367,7 @@
       if (data && data.hats && window.HatAvatar) HatAvatar.setHats(data.hats);
       collection = (data && Array.isArray(data.collection)) ? data.collection : [];
       if (data && data.me) me = data.me;
-      loadCouncil(); loadRoadmap(); loadMembers();
+      loadCouncil(); loadMembers();
       renderAll();
       loadRaven(); setInterval(loadRaven, 10 * 60 * 1000);
       connect();

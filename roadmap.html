@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wizards — roadmap</title>
+<link rel="stylesheet" href="shared/login-overlay.css">
+<link rel="stylesheet" href="shared/theme.css">
+<style>
+  /* Wizards — roadmap (ROADMAP 3.9, 2026-12-10). De roadmap als pad met zegels, met de notities van de vergadertafel.
+     Inhoud: shared/roadmap-data.js (uit roadmap.json). Notities: wizards-council.json via het Apps Script (councilGet).
+     Weergave: shared/roadmap-view.js (ook gebruikt in de bibliotheek van de council). */
+  body{ overflow-y:auto; }
+  header{ max-width:1100px; margin:0 auto; padding:22px max(4vw,16px) 0; display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:8px 20px; }
+  header h1{ font-family: var(--font-display); color: var(--gold-soft); font-size:clamp(26px,4vw,38px); margin:0; }
+  header nav{ display:flex; gap:8px; align-items:center; font-size:13px; color: var(--ink-dim); }
+  header nav a{ color: var(--gold-soft); }
+  main{ max-width:1100px; margin:0 auto; padding:6px max(4vw,16px) 60px; }
+  #drive-bar{ display:none; }
+  body.embed header{ display:none; }
+  body.embed main{ padding-top:0; }
+</style>
+</head>
+<body>
+
+<div id="login-overlay">
+  <div class="login-card">
+    <div class="login-sigil">⟡</div>
+    <h2>Wizards — roadmap</h2>
+    <p class="login-sub">Log in om ook de notities van de vergadertafel te zien.</p>
+    <div id="login-form-fields">
+      <label for="login-username">Naam</label>
+      <input type="text" id="login-username" placeholder="Je accountnaam" autocomplete="username">
+      <label for="login-password">Wachtwoord</label>
+      <input type="password" id="login-password" placeholder="Je wachtwoord" autocomplete="current-password">
+      <button class="btn primary" id="btn-login">Inloggen</button>
+    </div>
+    <div id="login-status"></div>
+    <div id="login-lastedit" style="display:none;">
+      <p id="login-lastedit-text"></p>
+      <button class="btn primary" id="btn-login-continue">Verdergaan</button>
+    </div>
+  </div>
+</div>
+<div id="drive-bar"><span id="drive-user-label"></span><span id="drive-status"></span></div>
+
+<header>
+  <h1>Wizards — roadmap</h1>
+  <nav><span id="who"></span><a href="index.html#council">Naar de council</a></nav>
+</header>
+<main id="roadmap"></main>
+
+<script src="shared/roadmap-data.js"></script>
+<script src="shared/roadmap-view.js"></script>
+<script src="shared/drive-auth.js"></script>
+<script>
+(function(){
+  "use strict";
+  if (new URLSearchParams(location.search).has("embed")) document.body.classList.add("embed");
+  const view = RoadmapView.mount(document.getElementById("roadmap"), {
+    actions: () => [{ label: "🕯️ Bespreek in de council", title: "Open de council: leg deze stap daar op de vergadertafel om er notities bij te schrijven", run(){ location.href = "index.html#council"; } }]
+  });
+  const h = location.hash.slice(1); if (h) setTimeout(() => view.openStep(h), 50);
+
+  function friendlyErr(e){
+    const m = (e && (e.driveError || e.message)) || "onbekende fout";
+    if (/onbekende actie/.test(m)) return "Het Apps Script kent de council-notities nog niet.";
+    if (m === "expired") return "Je sessie is verlopen; log opnieuw in.";
+    if (/Failed to fetch|NetworkError/i.test(m)) return "Geen verbinding met Google Drive.";
+    return "Notities niet geladen: " + m;
+  }
+  async function loadNotes(password){
+    try {
+      const r = await DriveAuth.councilCall(password, "councilGet");
+      view.setThreads((r && r.council && r.council.threads) || {}, "ok");
+    } catch (e){ view.setThreads(null, friendlyErr(e)); }
+  }
+
+  DriveAuth.initLoginOverlay({
+    appTitle: "Wizards — roadmap",
+    onSuccess: function(data, session){
+      document.getElementById("who").textContent = session && session.username ? "Ingelogd als " + session.username + " ·" : "";
+      loadNotes(session.password);
+    }
+  });
+})();
+</script>
+</body>
+</html>

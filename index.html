@@ -6,44 +6,8 @@
 <title>Wizards</title>
 <link rel="stylesheet" href="shared/login-overlay.css">
 <link rel="stylesheet" href="shared/hat-avatar.css">
+<link rel="stylesheet" href="shared/theme.css">
 <style>
-  :root{
-    --bg: #15121c;
-    --bg-vignette: radial-gradient(ellipse at 50% -10%, #241d33 0%, #15121c 55%);
-    --panel: #1e1a29;
-    --panel-2: #241f33;
-    --border: #362c49;
-    --border-soft: #2a2338;
-    --ink-light: #d9d2e8;
-    --ink-muted: #9788b3;
-    --ink-dim: #6f6288;
-    --gold: #c9a24b;
-    --gold-soft: #e2c583;
-    --parchment: #efe6d1;
-    --parchment-dark: #e2d5b5;
-    --parchment-ink: #2c2318;
-    --parchment-chip: #b7a578;
-    --parchment-chip-border: #8f7d4f;
-
-    --c-wizard: #3d5a80;
-    --c-manifestation: #3f6b4a;
-    --c-incantation: #9c3b4f;
-    --c-hex: #5b4b8a;
-    --c-destiny: #b8933a;
-    --c-burden: #5c4a3a;
-
-    --t-fire: #c1462b;
-    --t-earth: #6b5636;
-    --t-water: #2f6f8f;
-    --t-sky: #6fa8c9;
-    --t-shadow: #4a3a5c;
-    --t-light: #b9a666;
-
-    --font-display: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif;
-    --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-    --font-mono: 'SF Mono', Consolas, Monaco, monospace;
-  }
-
   *{ box-sizing: border-box; }
   html,body{ height:100%; }
   body{
@@ -54,13 +18,23 @@
     min-height:100vh;
   }
 
-  #app{ display:flex; flex-direction:column; min-height:100vh; }
+  #app{ display:flex; flex-direction:column; height:100vh; height:100dvh; }
+
+  /* ---------- Bovenste balken: verborgen, tot de muis naar de bovenrand gaat ----------
+     Ze liggen over de pagina heen (geen verspringende inhoud). De muis boven een iframe geeft de shell geen bericht; daarom ligt er een
+     smalle strook (#top-edge) boven de iframes. Op een aanraakscherm is er een lipje om op te tikken. */
+  #top-bars{ position:fixed; left:0; right:0; top:0; z-index:60; transform:translateY(-100%); visibility:hidden; transition:transform .22s ease-out, visibility 0s .22s; box-shadow:0 10px 30px rgba(0,0,0,.55); }
+  #top-bars.open, #top-bars:focus-within{ transform:none; visibility:visible; transition:transform .22s ease-out; }
+  #top-edge{ position:fixed; left:0; right:0; top:0; height:9px; z-index:59; }
+  #top-edge::after{ content:""; display:none; position:absolute; left:50%; top:0; width:74px; height:20px; margin-left:-37px; border-radius:0 0 12px 12px; background:#2e2016; border:1px solid var(--gold); border-top:0; opacity:.85; }
+  @media (hover:none){ #top-edge{ left:50%; right:auto; width:110px; margin-left:-55px; height:26px; } #top-edge::after{ display:block; } }
+  @media (prefers-reduced-motion:reduce){ #top-bars, #top-bars.open{ transition:none; } }
 
   header{
     display:flex; align-items:center; gap:20px; flex-wrap:wrap;
     padding:18px 24px;
     border-bottom:1px solid var(--border);
-    background: linear-gradient(180deg, #1a1626, #15121c);
+    background: linear-gradient(180deg, #1c130d, #14201b);
   }
   header .brand{ display:flex; align-items:baseline; gap:10px; margin-right:auto; }
   header .brand h1{
@@ -83,9 +57,7 @@
     transition: border-color .15s, background .15s;
     white-space:nowrap;
   }
-  .btn:hover{ border-color: var(--gold); background:#2a2338; }
-  .btn.primary{ background: linear-gradient(180deg,#2f2743,#251f38); border-color: var(--gold); color: var(--gold-soft); }
-  .btn.primary:hover{ background:#352c4b; }
+  .btn:hover{ border-color: var(--gold); background:#3b2a1b; }
 
   #tab-bar{
     display:flex; gap:6px; flex-wrap:wrap; align-items:center;
@@ -97,13 +69,13 @@
   }
   .tab-btn:hover{ color: var(--ink-light); border-color: var(--border-soft); }
   .tab-btn.active{
-    color: var(--gold-soft); background: rgba(226,197,131,0.12); border-color: var(--gold);
+    color: var(--gold-soft); background: rgba(240,213,145,0.12); border-color: var(--gold);
   }
 
   .tab-view{ display:none; flex:1; min-height:0; }
   .tab-view.active{ display:flex; }
   .tab-view iframe{
-    flex:1; width:100%; border:none; min-height:calc(100vh - 130px);
+    flex:1; width:100%; border:none; min-height:0;
     background: var(--bg);
   }
   .tab-view-empty{
@@ -140,7 +112,7 @@
      hoe met Drive te praten) — zie mountDriveActionsBar() hieronder. ---------- */
   #drive-bar{
     display:flex; align-items:center; gap:10px; flex-wrap:wrap;
-    padding:9px 24px; border-bottom:1px solid var(--border); background:#191423;
+    padding:9px 24px; border-bottom:1px solid var(--border); background:#1a120b;
   }
   #drive-actions{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 
@@ -186,6 +158,8 @@
 </div>
 
 <div id="app">
+  <div id="top-edge" aria-hidden="true"></div>
+  <div id="top-bars">
   <header>
     <div class="brand">
       <span class="sigil">⟡</span>
@@ -200,6 +174,7 @@
       <button class="tab-btn" data-tab="draft">Draft</button>
       <button class="tab-btn" data-tab="council">Wizard Council</button>
       <button class="tab-btn" data-tab="arena">Test-arena</button>
+      <button class="btn" id="btn-fullscreen" type="button">Volledig scherm</button>
     </div>
   </header>
 
@@ -207,6 +182,7 @@
     <span id="drive-user-label"></span>
     <span id="drive-status"></span>
     <div id="drive-actions"></div>
+  </div>
   </div>
 
   <div id="view-builder" class="tab-view active">
@@ -226,6 +202,8 @@
   </div>
 </div>
 
+<script src="shared/three.min.js"></script>
+<script src="shared/hat-model.js"></script>
 <script src="shared/hat-avatar.js"></script>
 <script src="shared/drive-auth.js"></script>
 <script>
@@ -270,13 +248,13 @@
     toggle.style.cssText = "font-family:var(--font-ui); font-size:13px; cursor:pointer; white-space:nowrap;" +
       "border-radius:5px; padding:8px 14px; transition:border-color .15s, background .15s;" +
       (primary
-        ? "background:linear-gradient(180deg,#2f2743,#251f38); border:1px solid var(--gold); color:var(--gold-soft);"
+        ? "background:linear-gradient(#5a3f22,#3d2915); border:1px solid var(--gold); color:var(--gold-soft);"
         : "background:var(--panel-2); border:1px solid var(--border); color:var(--ink-light);");
 
     const list = document.createElement("div");
     list.style.cssText = "display:none; position:absolute; top:calc(100% + 4px); left:0; z-index:20; min-width:220px;" +
       "background:var(--panel); border:1px solid var(--border); border-radius:7px; padding:5px;" +
-      "box-shadow:0 10px 24px rgba(0,0,0,0.45); flex-direction:column; gap:2px;";
+      "box-shadow:0 10px 24px rgba(0, 0, 0,0.45); flex-direction:column; gap:2px;";
 
     items.forEach(item => {
       let itemEl;
@@ -285,7 +263,7 @@
         itemEl.style.cssText = "position:relative; overflow:hidden; display:block; font-size:13px; color:var(--ink-light);" +
           "padding:8px 10px; border-radius:5px; cursor:pointer; white-space:nowrap;";
         itemEl.textContent = item.label;
-        itemEl.addEventListener("mouseenter", () => { itemEl.style.background = "#2a2338"; });
+        itemEl.addEventListener("mouseenter", () => { itemEl.style.background = "#3b2a1b"; });
         itemEl.addEventListener("mouseleave", () => { itemEl.style.background = "none"; });
         const input = document.createElement("input");
         input.type = "file";
@@ -303,7 +281,7 @@
         itemEl.textContent = item.label;
         itemEl.style.cssText = "display:block; width:100%; text-align:left; font-size:13px; color:var(--ink-light);" +
           "background:none; border:none; padding:8px 10px; border-radius:5px; cursor:pointer; white-space:nowrap;";
-        itemEl.addEventListener("mouseenter", () => { itemEl.style.background = "#2a2338"; });
+        itemEl.addEventListener("mouseenter", () => { itemEl.style.background = "#3b2a1b"; });
         itemEl.addEventListener("mouseleave", () => { itemEl.style.background = "none"; });
         itemEl.addEventListener("click", item.onClick);
       }
@@ -367,11 +345,69 @@
     container.appendChild(saveMenu);
     container.appendChild(loadMenu);
     document.addEventListener("click", () => { dropdowns.forEach(d => d._closeDropdown()); });
+    document.addEventListener("wizards:bars-hidden", () => { dropdowns.forEach(d => d._closeDropdown()); });
   }
+
+  // ---------- Volledig scherm ----------
+  // De knop "Inloggen" zet de pagina meteen in volledig scherm; daarna kan het met de knop in de bovenste balk. In volledig scherm houden we
+  // Escape bij de pagina (Chrome en Edge): die sluit in het spel vensters. Escape even ingedrukt houden verlaat volledig scherm.
+  const fsButton = document.getElementById("btn-fullscreen");
+  let lostByDialog = false;
+  function enterFullscreen(){
+    const el = document.documentElement;
+    if (document.fullscreenElement || !el.requestFullscreen) return;
+    Promise.resolve(el.requestFullscreen({ navigationUI: "hide" })).then(() => {
+      if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(["Escape"]).catch(() => {});
+    }).catch(() => { /* geweigerd door de browser: de pagina werkt gewoon verder in het venster */ });
+  }
+  function toggleFullscreen(){
+    lostByDialog = false;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else enterFullscreen();
+  }
+  if (!document.documentElement.requestFullscreen) fsButton.style.display = "none";
+  fsButton.addEventListener("click", toggleFullscreen);
+  document.addEventListener("fullscreenchange", () => { fsButton.textContent = document.fullscreenElement ? "Venster" : "Volledig scherm"; });
+  window.addEventListener("message", (e) => {
+    const t = e.data && e.data.type;
+    if (t === "wizards:fullscreen-lost"){ if (document.fullscreenElement) lostByDialog = true; }
+    else if (t === "wizards:fullscreen-back"){ if (lostByDialog) enterFullscreen(); lostByDialog = false; }
+    else if (t === "wizards:toggle-fullscreen") toggleFullscreen();
+  });
+
+  // Zit de focus in de shell (net na het inloggen, of na een klik op een tabblad), geef Escape dan door aan de arena: die opent haar menu.
+  document.addEventListener("keydown", (e) => {
+    const f = document.getElementById("frame-arena");
+    if (e.key === "Escape" && !e.repeat && f.src && f.offsetParent) f.contentWindow.postMessage({ type: "wizards:escape" }, "*");
+  });
+
+  // ---------- Bovenste balken tonen en verbergen ----------
+  const topBars = document.getElementById("top-bars"), topEdge = document.getElementById("top-edge");
+  let hideTimer = 0, overBars = false;
+  // Ook als de muis stil blijft staan terwijl de balken eronder schuiven (dan komt er geen pointerenter).
+  const hasMouse = window.matchMedia("(hover:hover)").matches;
+  const mouseAtTop = () => overBars || (hasMouse && (topBars.matches(":hover") || topEdge.matches(":hover")));
+  function showBars(ms){ // ms: vanzelf weer weg, tenzij de muis erop staat
+    clearTimeout(hideTimer); topBars.classList.add("open");
+    if (ms) hideTimer = setTimeout(() => { if (mouseAtTop()) showBars(400); else hideBars(); }, ms);
+  }
+  function hideBars(){
+    clearTimeout(hideTimer); topBars.classList.remove("open");
+    if (topBars.contains(document.activeElement)) document.activeElement.blur(); // anders houdt :focus-within ze open na een klik
+    document.dispatchEvent(new CustomEvent("wizards:bars-hidden"));
+  }
+  topEdge.addEventListener("pointerenter", () => showBars(1500));
+  topEdge.addEventListener("click", () => showBars(5000));
+  topBars.addEventListener("pointerenter", (e) => { if (e.pointerType === "touch" || !hasMouse) return; overBars = true; showBars(); });
+  topBars.addEventListener("pointerleave", (e) => { if (e.pointerType === "touch" || !hasMouse) return; overBars = false; clearTimeout(hideTimer); hideTimer = setTimeout(hideBars, 350); });
+  // Aanraakscherm: een tik ernaast geeft de iframe de focus en sluit de balken.
+  window.addEventListener("blur", () => setTimeout(() => { if (!overBars && document.activeElement && document.activeElement.tagName === "IFRAME") hideBars(); }, 0));
 
   DriveAuth.initLoginOverlay({
     appTitle: "Wizards",
+    requireClick: true,
+    onLoginClick: enterFullscreen,
     onSuccess: function(){
+      showBars(2600); // even laten zien waar ze zitten
       // De volledige sync is al opgehaald door DriveAuth (arena-gedrag) en
       // staat klaar in sessionStorage. Elke module haalt die zelf op zodra
       // zijn tab voor het eerst geopend wordt (lazy) — hier wordt dus bewust
@@ -424,6 +460,8 @@
           // over Save/Laad-acties die vanuit deze balk gestart zijn.
           const el = document.getElementById("drive-status");
           if (el){ el.textContent = e.data.text || ""; el.className = e.data.kind || ""; }
+          // De balk is meestal verborgen: toon ze bij een melding, en een fout wat langer.
+          showBars(e.data.kind === "err" ? 9000 : e.data.kind === "busy" ? 20000 : 3000);
           return;
         }
 

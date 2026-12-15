@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="shared/theme.css">
 <style>
   /* ---------- Drive sync bar (verborgen wanneer ingebed via de shell) ---------- */
-  #drive-bar{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:9px 24px; border-bottom:1px solid var(--border); background:#191423; }
+  #drive-bar{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:9px 24px; border-bottom:1px solid var(--border); background:#1a120b; }
 
   /* ---------- Knoppen (basispatroon .btn/.btn:hover/.btn.primary zit in
      shared/theme.css — hier enkel nog de varianten die draft.html apart
@@ -60,8 +60,8 @@
     cursor:pointer;
     transition: border-color .15s, background .15s, transform .1s;
   }
-  .phase-btn:hover{ border-color: var(--gold); background:#2a2338; transform: translateY(-2px); }
-  .phase-btn.primary{ border-color: var(--gold); color: var(--gold-soft); background: linear-gradient(180deg,#2f2743,#251f38); }
+  .phase-btn:hover{ border-color: var(--gold); background:#3b2a1b; transform: translateY(-2px); }
+  .phase-btn.primary{ border-color:#a57a26; color:#2c2318; background: linear-gradient(#f5dc9b,#cfa548); }
   .phase-btn:disabled{ opacity:0.35; cursor:default; pointer-events:none; transform:none; }
 
   /* ---------- Kaartkeuze-scherm ---------- */
@@ -75,19 +75,19 @@
     border:2px solid transparent;
     transition: border-color .15s, transform .12s, background .15s;
   }
-  .draft-offer-slot:hover{ border-color: var(--gold); background: rgba(201,162,75,0.08); transform: translateY(-5px); }
+  .draft-offer-slot:hover{ border-color: var(--gold); background: rgba(201, 162, 75,0.08); transform: translateY(-5px); }
   #draft-offer-empty{ color: var(--ink-dim); font-size:13.5px; }
   .draft-offer-slot{ position:relative; }
   .draft-edit-btn{
     position:absolute; top:14px; right:14px; z-index:2;
     width:26px; height:26px; border-radius:50%;
-    background: rgba(21,18,28,0.85); border:1px solid var(--gold);
+    background: rgba(20,32,27,0.85); border:1px solid var(--gold);
     color: var(--gold-soft); font-size:12px;
     display:flex; align-items:center; justify-content:center;
     opacity:0; transition: opacity .12s; cursor:pointer;
   }
   .draft-offer-slot:hover .draft-edit-btn{ opacity:1; }
-  .draft-edit-btn:hover{ background: rgba(21,18,28,1); }
+  .draft-edit-btn:hover{ background: rgba(20,32,27,1); }
   .pick-edit-btn{
     background:none; border:none; color: var(--ink-dim); cursor:pointer;
     font-size:12px; padding:0 2px; opacity:0;
@@ -225,6 +225,8 @@
 <script src="shared/card-data.js"></script>
 <script src="shared/card-render.js"></script>
 <script src="shared/card-filters.js"></script>
+<script src="shared/three.min.js"></script>
+<script src="shared/hat-model.js"></script>
 <script src="shared/hat-avatar.js"></script>
 <script src="shared/drive-auth.js"></script>
 <script>
