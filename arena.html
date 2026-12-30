@@ -1885,7 +1885,7 @@
             <div>
               <div class="zoom-section-label">Attack</div>
               <button type="button" class="btn primary zoom-tap-btn" id="zoom-attack-btn" ${attackCostCheck.ok ? "" : `disabled title="${String(attackCostCheck.reason).replace(/"/g, "&quot;")}"`}>⚔ Attack — ${permanentRelevantStat(card, zone, ci && ci.counters)} ${DAMAGE_TYPE_LABELS[PERMANENT_DAMAGE_STATKEY[zone]]}-schade</button>
-              <div class="zoom-hint">${attackCostTxt ? `Kost: ${attackCostTxt}. ` : ""}Legt de schade op de stack tegen de Wizard van de tegenstander.${attackCostCheck.ok ? "" : ` <span style="color:#e79aaa;">⚠ ${attackCostCheck.reason}</span>`}</div>
+              <div class="zoom-hint">${attackCostTxt ? `Kost: ${attackCostTxt}. ` : ""}Legt de schade op de stack tegen de Wizard van de tegenstander.${attackCostCheck.ok ? "" : ` <span style="color:#e79aaa;">⚠ ${escapeHtml(attackCostCheck.reason)}</span>`}</div>
             </div>
             ` : ""}
             ${abilityRows.length ? `
@@ -3395,7 +3395,7 @@
             </div>
             <div class="p-avatar-slot" title="Klik om een avatar-afbeelding in te stellen">
               ${p.avatar
-                ? `<img src="${p.avatar}"><button type="button" class="remove-avatar-btn" title="Verwijder avatar">×</button>`
+                ? `<img src="${escapeHtml(p.avatar)}"><button type="button" class="remove-avatar-btn" title="Verwijder avatar">×</button>`
                 : `+ Avatar`}
             </div>
             <input type="file" class="avatar-file-input" accept="image/*" style="display:none;">
@@ -4598,6 +4598,7 @@
   function mpApplySetupSeat(seatKey, data){
     if (!arena || arena.phase !== "setup" || soloMode) return;
     if ((seatKey !== "p0" && seatKey !== "p1") || seatKey === mySeat || !data || typeof data !== "object") return;
+    data = cleanRemoteState(data);
     if (!arena.seats) arena.seats = { p0: null, p1: null };
     arena.seats[seatKey] = data;
     saveArenaLocal();
@@ -4852,7 +4853,7 @@
 
   function mpHostHandlePropose(msg){
     if (!mpIsHost || soloMode || !arena || !msg || !msg.arena) return;
-    const p = msg.arena;
+    const p = cleanRemoteState(msg.arena); // nooit rechtstreeks gebruiken wat een ander stuurt (shared/ws-sync.js)
     if (p.schemaVersion !== ARENA_SCHEMA_VERSION){ mpRejectRemoteState(p); return; }
     if (p.phase === "setup"){
       // De gast ging terug naar de setup (Nieuwe wedstrijd/instellingen): eerst de setup-stand uitzenden, dan zelf terug naar
@@ -4881,11 +4882,12 @@
 
   function mpHostHandleAction(msg){
     if (!mpIsHost || soloMode || !arena || arena.phase !== "board" || !msg) return;
-    const fn = MP_COMMANDS[msg.cmd];
+    const fn = Object.prototype.hasOwnProperty.call(MP_COMMANDS, msg.cmd) ? MP_COMMANDS[msg.cmd] : null;
     if (!fn || !Array.isArray(msg.args)){
       mpSync.send({ type: "arena-action-result", ok: false, title: "Onbekend commando", reason: "De host kent deze actie niet (" + String(msg.cmd) + "). Gebruik dezelfde arena-versie." });
       return;
     }
+    msg.args = cleanRemoteState(msg.args);
     if (MP_STRICT[msg.cmd] && msg.baseRevision !== arena.revision){ mpHostReject(); return; }
     let r = null;
     // De gast is de andere speler dan ik: seat p0 = speler 0, p1 = speler 1 (de host-rol staat los van de seat).
@@ -4929,6 +4931,7 @@
   }
 
   function mpApplyRemoteState(remoteArena, force){
+    remoteArena = cleanRemoteState(remoteArena || null); // wat een ander stuurt, eerst opschonen (shared/ws-sync.js)
     if (!remoteArena || remoteArena.schemaVersion !== ARENA_SCHEMA_VERSION){ mpRejectRemoteState(remoteArena); return; }
     // Gast (fase 5): een stand met een lagere of gelijke revisie dan mijn (optimistische) lokale stand is een bevestiging
     // of een achterhaalde stand: negeren. Een beslissing van de host (force), de eerste stand na (her)verbinden en elke

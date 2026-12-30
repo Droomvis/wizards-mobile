@@ -45,7 +45,8 @@ const TYPE_CONFIG = {
 
 function escapeHtml(str){
   return String(str)
-    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;").replace(/'/g,"&#39;"); // ook aanhalingstekens: de tekst belandt soms in een attribuut (title="…")
 }
 
 /* ---------- Bouwstenen (2026-12-15: de stijl van de arena, overal) ----------

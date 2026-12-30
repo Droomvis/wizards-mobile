@@ -141,6 +141,43 @@ const DriveAuth = (function(){
     return data;
   }
 
+  // ---------- Toegangsbewijs voor de relay-server (2026-12-30) ----------
+  // De relay (arena, council) controleert wie je bent met een kort geldig, door het Apps Script ondertekend bewijs. Het
+  // sessietoken zelf gaat nooit naar de relay. Geeft de tekst van het bewijs, of null als het (nog) niet kan: een ouder
+  // Apps Script, geen verbinding of niet ingelogd. De relay beslist dan zelf of ze je zonder bewijs binnenlaat.
+  const TICKET_KEY = "wizards_relay_ticket_v1";
+  let ticketRequest = null;
+  function cachedTicket(username){
+    try {
+      const t = JSON.parse(sessionStorage.getItem(TICKET_KEY) || "null");
+      if (t && t.ticket && t.user === username && t.exp - Date.now() > 60000) return t.ticket;
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+  function dropRelayTicket(){ try { sessionStorage.removeItem(TICKET_KEY); } catch (e) { /* ignore */ } }
+  async function relayTicket(){
+    const creds = loadSessionCreds() || loadRemembered();
+    if (!creds || !creds.password) return null;
+    const have = cachedTicket(creds.username);
+    if (have) return have;
+    if (!ticketRequest){
+      ticketRequest = (async () => {
+        const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 15000);
+        try {
+          const res = await fetch(DRIVE_BASE_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, signal: stop.signal,
+            body: JSON.stringify({ action: "relayTicket", token: creds.password }) });
+          const data = await res.json();
+          if (!data || !data.ticket) return null;
+          // Geldigheid volgens de klok van dit toestel, een kwartier vroeger vernieuwd dan nodig.
+          try { sessionStorage.setItem(TICKET_KEY, JSON.stringify({ user: creds.username, ticket: data.ticket, exp: Math.min(data.exp || 0, Date.now() + 45 * 60000) })); } catch (e) { /* ignore */ }
+          return data.ticket;
+        } catch (e) { return null; }
+        finally { clearTimeout(timer); ticketRequest = null; }
+      })();
+    }
+    return ticketRequest;
+  }
+
   function logout(token){
     clearRemembered();
     clearSession();
@@ -214,6 +251,7 @@ const DriveAuth = (function(){
 
   function clearSession(){
     memSession = null;
+    dropRelayTicket();
     try { sessionStorage.removeItem(SESSION_KEY); } catch (e) { /* ignore */ }
     try { sessionStorage.removeItem(CREDS_KEY); } catch (e) { /* ignore */ }
   }
@@ -554,6 +592,8 @@ const DriveAuth = (function(){
     logout,
     postSave,
     councilCall,
+    relayTicket,
+    dropRelayTicket,
     formatLastEdit,
     fetchFullSync,
     saveSession,

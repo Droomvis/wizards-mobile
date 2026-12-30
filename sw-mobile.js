@@ -14,7 +14,7 @@
    het script de regel ongemoeid.
    ========================================================================= */
 
-const CACHE_NAME = "wizards-mobile-shell-v31"; // publiceer.ps1 verhoogt dit nummer bij elke publicatie (geschiedenis: git log van GitWiz)
+const CACHE_NAME = "wizards-mobile-shell-v32"; // publiceer.ps1 verhoogt dit nummer bij elke publicatie (geschiedenis: git log van GitWiz)
 const SHELL_FILES = [
   "./Wizards_Mobile.html",
   "./manifest.webmanifest",

@@ -383,6 +383,7 @@
   }
 
   // ---------- Toestand ----------
+  let ccAttempt = 0; // een oudere poging die nog op haar toegangsbewijs wacht, vervalt
   let ccSocket = null, connected = false, ccIntentionalClose = false, ccReconnectTimer = null;
   let ccServerUrl = CC_DEFAULT_SERVER_URL;
   let myPeerId = null, myName = "Speler", drivePassword = null;
@@ -1122,16 +1123,23 @@
   function setStatus(text, cls){ const el = $("cc-lobby-status"); el.textContent = text; el.className = cls || ""; }
   function ccSend(o){ if (ccSocket && ccSocket.readyState === WebSocket.OPEN){ try { ccSocket.send(JSON.stringify(o)); } catch (e){} } }
 
-  function connect(){
+  async function connect(){
     if (ccReconnectTimer){ clearTimeout(ccReconnectTimer); ccReconnectTimer = null; }
     ccIntentionalClose = false;
     setStatus("Verbinden met de server…", "busy");
+    // Toegangsbewijs van het Apps Script (DriveAuth.relayTicket): de relay weet zo zeker wie je bent.
+    const old = ccSocket; ccSocket = null; connected = false; // de vorige verbinding telt niet meer mee (ook niet haar "close")
+    if (old) try { old.close(); } catch (e){}
+    const mine = ++ccAttempt;
+    const ticket = window.DriveAuth && DriveAuth.relayTicket ? await DriveAuth.relayTicket() : null;
+    if (mine !== ccAttempt || ccIntentionalClose) return;
     let socket;
     try { socket = new WebSocket(ccServerUrl); } catch (e){ setStatus("Ongeldig server-adres.", "err"); return; }
     ccSocket = socket;
     socket.addEventListener("open", () => {
       connected = true; setStatus("Verbonden.", "ok");
       restoreSeatPending = true;
+      if (ticket) ccSend({ type: "auth", ticket });
       ccSend({ type: "council-hello", name: myName, clientId: tabId() });
       clearInterval(heartbeatTimer);
       heartbeatTimer = setInterval(() => { if (socket === ccSocket) ccSend({ type: "council-ping" }); }, HEARTBEAT_MS);
@@ -1145,6 +1153,7 @@
           state = { places: m.places || state.places, members: m.members || [], seats: m.seats || {}, table: m.table || [] };
           rememberOrRestoreSeat();
           renderAll(); reconcileVoice(); break;
+        case "join-denied": if (m.room === voiceRoom){ leaveVoice(); renderVoicebar(); setStatus(m.reason || "Die kamer is niet vrij.", "err"); } break;
         case "seat-denied": setStatus(`Die plaats is niet vrij: ${m.reason || "bezet"}.`, "err"); break;
         case "table-denied": setStatus(m.reason || "Dat kan niet op tafel.", "err"); break;
         case "thread-changed": scheduleCouncilReload(); break;
@@ -1181,11 +1190,16 @@
           break;
       }
     });
-    socket.addEventListener("close", () => {
+    socket.addEventListener("close", ev => {
       if (socket !== ccSocket) return;
       clearInterval(heartbeatTimer); heartbeatTimer = null;
       connected = false; voiceRoom = null; removeAllPeers(); renderVoicebar();
-      if (!ccIntentionalClose){ setStatus("Verbinding verbroken — opnieuw proberen…", "err"); ccReconnectTimer = setTimeout(connect, 2000); }
+      if (!ccIntentionalClose && ev.code === 4401){
+        if (window.DriveAuth && DriveAuth.dropRelayTicket) DriveAuth.dropRelayTicket();
+        setStatus("De server kon je login niet bevestigen — we proberen het opnieuw. Blijft dit staan, log dan opnieuw in.", "err");
+        ccReconnectTimer = setTimeout(connect, 10000);
+      }
+      else if (!ccIntentionalClose){ setStatus("Verbinding verbroken — opnieuw proberen…", "err"); ccReconnectTimer = setTimeout(connect, 2000); }
     });
     socket.addEventListener("error", () => setStatus("Verbindingsfout — controleer het server-adres.", "err"));
   }
