@@ -400,9 +400,18 @@
   let restoreSeatPending = false, heartbeatTimer = null;
   function seatMemo(){ try { const m = JSON.parse(sessionStorage.getItem(SEAT_MEMO_KEY) || "null"); return m && m.seat && Date.now() - m.t < SEAT_MEMO_MAX_MS ? m : null; } catch (e){ return null; } }
   function setSeatMemo(seat){ try { if (seat) sessionStorage.setItem(SEAT_MEMO_KEY, JSON.stringify({ seat, t: Date.now() })); else sessionStorage.removeItem(SEAT_MEMO_KEY); } catch (e){} }
+  function iSitHere(){ const id = mySeatId(); return !!id && state.seats[id].peerId === myPeerId; }
+  function refreshSeatMemo(){ const id = mySeatId(); if (id) setSeatMemo(id); }
   let raven = { commits: [], error: null };
+  let seatRestoreSent = false;   // we hebben na een herverbinding onze plaats teruggevraagd en wachten op antwoord
+  let standUpPending = false;    // opgestaan terwijl de relay weg was: dat melden we zodra ze terug is
   const knownPeerNames = new Map();
   const peers = new Map();       // peerId -> { pc, audioEl, name, speaking, connState }
+  // Aangehouden stemverbindingen (2027-01-02). De stem loopt rechtstreeks tussen de browsers, dus een haperende relay hoeft
+  // het gesprek niet te onderbreken. Valt de relay (of iemands verbinding ermee) weg, dan blijft de oude stemverbinding hier
+  // doorlopen tot er een nieuwe met dezelfde persoon staat, met een bovengrens van KEEP_MS zodra de relay er weer is.
+  const kept = new Map();        // naam -> peer (zelfde vorm, plus peerId en keepTimer)
+  const KEEP_MS = 90 * 1000;     // een herstart van Render duurt ongeveer een minuut
 
   // ---------- Afgeleiden ----------
   function mySeatId(){ for (const id in state.seats) if (state.seats[id].name === myName) return id; return null; }
@@ -423,8 +432,10 @@
     // anderen. Vroeger stond hier enkel "1/1 verbonden" (de WebRTC-teller zonder jezelf), wat las als "1 van 1 aanwezig".
     const place = placeOf(id), total = state.places[place] || 0;
     const seated = seatsIn(place).filter(sid => state.seats[sid]).length;
-    const live = [...peers.entries()].filter(([, p]) => p.connState === "connected"), n = peers.size;
-    const names = live.map(([pid, p]) => p.name || knownPeerNames.get(pid) || ((state.members || []).find(m => m.peerId === pid) || {}).name || "iemand"), who = names.length > 3 ? names.length + " anderen" : names.join(", ");
+    const nameOf = ([pid, p]) => p.name || knownPeerNames.get(pid) || ((state.members || []).find(m => m.peerId === pid) || {}).name || "iemand";
+    const all = [...peers.entries(), ...[...kept.values()].map(p => [p.peerId, p])]; // wie we aanhouden, telt één keer mee
+    const live = [...new Set(all.filter(([, p]) => p.connState === "connected").map(nameOf))], n = new Set(all.map(nameOf)).size;
+    const names = live, who = names.length > 3 ? names.length + " anderen" : names.join(", ");
     const voice = live.length ? ` · 🔊 je hoort ${who}` + (live.length < n ? ` (nog ${n - live.length} verbinden…)` : "")
       : (n || seated > 1) ? " · 🔊 verbinden…" : " · nog alleen";
     $("voice-label").textContent = own
@@ -438,7 +449,7 @@
     $("btn-deafen").classList.toggle("toggled", deafened);
   }
 
-  function speakingPeer(peerId){ const p = peerId && peers.get(peerId); return !!(p && p.speaking); }
+  function speakingPeer(peerId){ if (!peerId) return false; const p = peers.get(peerId) || [...kept.values()].find(k => k.peerId === peerId); return !!(p && p.speaking); }
 
   // ---------- Hoeden als afbeelding (voor in de SVG) ----------
   const hatCache = new Map();
@@ -730,7 +741,7 @@
   // ---------- Microfoon en mesh ----------
   async function ensureLocalStream(){ if (localStream) return localStream; localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false }); applyMicMute(); watchSelf(); return localStream; }
   function applyMicMute(){ if (localStream) localStream.getAudioTracks().forEach(t => { t.enabled = !micMuted; }); }
-  function applyDeafen(){ peers.forEach(p => { if (p.audioEl) p.audioEl.muted = deafened; }); }
+  function applyDeafen(){ [...peers.values(), ...kept.values()].forEach(p => { if (p.audioEl) p.audioEl.muted = deafened; }); }
 
   function getOrCreatePeer(peerId){
     let p = peers.get(peerId); if (p) return p;
@@ -744,17 +755,42 @@
       p.audioEl.srcObject = e.streams[0] || new MediaStream([e.track]);
       watchSpeaking(e.streams[0] || new MediaStream([e.track]), on => { if (p.speaking !== on){ p.speaking = on; renderScenes(); } }, p);
     });
-    pc.addEventListener("connectionstatechange", () => { p.connState = pc.connectionState; renderVoicebar(); });
+    pc.addEventListener("connectionstatechange", () => {
+      p.connState = pc.connectionState;
+      if (p.connState === "connected" && peers.get(peerId) === p) dropKept(p.name); // de nieuwe verbinding neemt het over
+      if (kept.get(p.name) === p && (p.connState === "failed" || p.connState === "closed")) dropKept(p.name);
+      renderVoicebar();
+    });
     return p;
   }
-  function removePeer(peerId){
-    const p = peers.get(peerId); if (!p) return;
+  function closePeer(p){
     try { p.pc.close(); } catch (e){}
     if (p.audioEl){ p.audioEl.srcObject = null; p.audioEl.remove(); }
     if (p.stopWatch) p.stopWatch();
-    peers.delete(peerId);
   }
+  function removePeer(peerId){ const p = peers.get(peerId); if (!p) return; peers.delete(peerId); closePeer(p); }
   function removeAllPeers(){ [...peers.keys()].forEach(removePeer); }
+  function dropKept(name){ const p = kept.get(name); if (!p) return; kept.delete(name); clearTimeout(p.keepTimer); closePeer(p); }
+  function dropAllKept(){ [...kept.keys()].forEach(dropKept); }
+  // De relay zegt dat iemand weg is, of is zelf weg: een stemverbinding die nog werkt, houden we aan. Wie echt opstaat,
+  // sluit zijn kant zelf, dus dan valt de stem hoe dan ook stil.
+  function keepPeer(peerId){
+    const p = peers.get(peerId); if (!p) return;
+    const st = p.pc.connectionState;
+    if (!p.name || (st !== "connected" && st !== "disconnected")){ removePeer(peerId); return; }
+    peers.delete(peerId); dropKept(p.name);
+    p.peerId = peerId; kept.set(p.name, p);
+  }
+  // Viel enkel de ander weg (wij niet), dan weet de relay hoe het zit: is zijn plaats hier vrij, dan stond hij op of bleef
+  // hij te lang weg. Na een herstart van de relay geldt dit niet, want dan moet iedereen zijn plaats nog terugnemen.
+  function pruneKept(){
+    const mine = placeOf(mySeatId()), here = name => Object.keys(state.seats).some(id => state.seats[id].name === name && placeOf(id) === mine);
+    [...kept.values()].forEach(p => { if (p.followSeat && !here(p.name)) dropKept(p.name); });
+  }
+  function startKeepTimer(name){
+    const p = kept.get(name); if (!p || p.keepTimer) return;
+    p.keepTimer = setTimeout(() => { if (kept.get(name) === p){ dropKept(name); renderVoicebar(); } }, KEEP_MS);
+  }
 
   // "Aan het praten" (puur decoratief): groene rand rond de hoed.
   function watchSpeaking(stream, cb, holder){
@@ -790,7 +826,12 @@
     const id = mySeatId();
     const own = id && state.seats[id] && state.seats[id].peerId === myPeerId && !state.seats[id].away;
     const want = own ? voiceRoomOf(placeOf(id)) : null;
-    if (want === voiceRoom) return;
+    if (want) seatRestoreSent = false;
+    if (want === voiceRoom){
+      // Na een herverbinding hebben we geen plaats meer (en vragen we er geen terug): dan stopt ook het aangehouden gesprek.
+      if (!want && !seatRestoreSent && (kept.size || localStream)) leaveVoice();
+      return;
+    }
     if (voiceRoom) leaveVoice();
     if (want) joinVoice(want);
   }
@@ -805,10 +846,18 @@
   }
   function leaveVoice(){
     ccSend({ type: "leave" });
-    voiceRoom = null; removeAllPeers();
+    voiceRoom = null; removeAllPeers(); dropAllKept();
     if (stopSelfWatch){ stopSelfWatch(); stopSelfWatch = null; } selfSpeaking = false;
     if (localStream){ localStream.getTracks().forEach(t => t.stop()); localStream = null; }
     micMuted = false;
+  }
+  // Bewust opstaan. Is de relay even weg, dan hangen we zelf op en melden we het zodra ze terug is.
+  function standUp(){
+    setSeatMemo(null); seatRestoreSent = false;
+    if (connected){ ccSend({ type: "seat-leave" }); return; }
+    standUpPending = true;
+    const id = mySeatId(); if (id) delete state.seats[id];
+    leaveVoice(); renderAll();
   }
 
   // ==========================================================================
@@ -1114,6 +1163,7 @@
     restoreSeatPending = false; // één poging per verbinding
     const memo = seatMemo();
     if (!id && memo && !state.seats[memo.seat] && parseInt(memo.seat.split("-")[1], 10) < (state.places[placeOf(memo.seat)] || 0)){
+      seatRestoreSent = true;
       ccSend({ type: "seat-take", seat: memo.seat });
       setStatus("Verbinding hersteld — je plaats is teruggenomen.", "ok");
     }
@@ -1122,6 +1172,12 @@
   // ---------- WebSocket ----------
   function setStatus(text, cls){ const el = $("cc-lobby-status"); el.textContent = text; el.className = cls || ""; }
   function ccSend(o){ if (ccSocket && ccSocket.readyState === WebSocket.OPEN){ try { ccSocket.send(JSON.stringify(o)); } catch (e){} } }
+
+  // Tweede wekker (2027-01-02): de relay viel toch nog elke 15 minuten weg, hoewel council-ping volgens Render volstaat.
+  // Een gewoon webverzoek telt daar altijd als activiteit. Het antwoord (426, "gebruik een WebSocket") doet er niet toe.
+  function wakeRelay(){
+    try { fetch(ccServerUrl.replace(/^ws/i, "http"), { mode: "no-cors", cache: "no-store", credentials: "omit" }).catch(() => {}); } catch (e){}
+  }
 
   async function connect(){
     if (ccReconnectTimer){ clearTimeout(ccReconnectTimer); ccReconnectTimer = null; }
@@ -1138,11 +1194,13 @@
     ccSocket = socket;
     socket.addEventListener("open", () => {
       connected = true; setStatus("Verbonden.", "ok");
-      restoreSeatPending = true;
+      restoreSeatPending = true; seatRestoreSent = false;
+      if (kept.size) refreshSeatMemo(); // het gesprek liep door, dus we zitten er nog
       if (ticket) ccSend({ type: "auth", ticket });
       ccSend({ type: "council-hello", name: myName, clientId: tabId() });
+      if (standUpPending) ccSend({ type: "seat-leave" });
       clearInterval(heartbeatTimer);
-      heartbeatTimer = setInterval(() => { if (socket === ccSocket) ccSend({ type: "council-ping" }); }, HEARTBEAT_MS);
+      heartbeatTimer = setInterval(() => { if (socket !== ccSocket) return; ccSend({ type: "council-ping" }); wakeRelay(); if (iSitHere()) refreshSeatMemo(); }, HEARTBEAT_MS);
     });
     socket.addEventListener("message", ev => {
       let m; try { m = JSON.parse(ev.data); } catch (e){ return; }
@@ -1151,10 +1209,13 @@
         case "welcome": myPeerId = m.peerId; break;
         case "council-state":
           state = { places: m.places || state.places, members: m.members || [], seats: m.seats || {}, table: m.table || [] };
-          rememberOrRestoreSeat();
+          if (standUpPending){ const id = mySeatId(); if (id) delete state.seats[id]; else standUpPending = false; } // opgestaan terwijl de relay weg was
+          rememberOrRestoreSeat(); pruneKept();
           renderAll(); reconcileVoice(); break;
         case "join-denied": if (m.room === voiceRoom){ leaveVoice(); renderVoicebar(); setStatus(m.reason || "Die kamer is niet vrij.", "err"); } break;
-        case "seat-denied": setStatus(`Die plaats is niet vrij: ${m.reason || "bezet"}.`, "err"); break;
+        case "seat-denied":
+          if (seatRestoreSent){ seatRestoreSent = false; setSeatMemo(null); reconcileVoice(); renderVoicebar(); }
+          setStatus(`Die plaats is niet vrij: ${m.reason || "bezet"}.`, "err"); break;
         case "table-denied": setStatus(m.reason || "Dat kan niet op tafel.", "err"); break;
         case "thread-changed": scheduleCouncilReload(); break;
         case "house-chat-history": chat = Array.isArray(m.messages) ? m.messages.slice() : []; renderChat(); break;
@@ -1165,9 +1226,10 @@
           if (!voiceRoom) break;
           myPeerId = m.peerId;
           (m.peers || []).forEach(p => { knownPeerNames.set(p.peerId, p.name); initiateOfferTo(p.peerId); });
+          [...kept.keys()].forEach(startKeepTimer); // de relay is terug: wie nu niet terugkomt, laten we na KEEP_MS los
           renderVoicebar(); break;
         case "peer-joined": knownPeerNames.set(m.peerId, m.name); break;
-        case "peer-left": removePeer(m.peerId); renderVoicebar(); break;
+        case "peer-left": { const gone = peers.get(m.peerId); keepPeer(m.peerId); if (gone){ gone.followSeat = true; startKeepTimer(gone.name); } renderVoicebar(); break; }
         case "webrtc-offer": handleOffer(m.from, m.sdp); break;
         case "webrtc-answer": handleAnswer(m.from, m.sdp); break;
         case "webrtc-ice": handleIce(m.from, m.candidate); break;
@@ -1193,7 +1255,8 @@
     socket.addEventListener("close", ev => {
       if (socket !== ccSocket) return;
       clearInterval(heartbeatTimer); heartbeatTimer = null;
-      connected = false; voiceRoom = null; removeAllPeers(); renderVoicebar();
+      if (iSitHere()) refreshSeatMemo(); // het kwartier van SEAT_MEMO_MAX_MS begint pas nu te lopen
+      connected = false; voiceRoom = null; [...peers.keys()].forEach(keepPeer); renderVoicebar(); // de stem loopt door
       if (!ccIntentionalClose && ev.code === 4401){
         if (window.DriveAuth && DriveAuth.dropRelayTicket) DriveAuth.dropRelayTicket();
         setStatus("De server kon je login niet bevestigen — we proberen het opnieuw. Blijft dit staan, log dan opnieuw in.", "err");
@@ -1210,7 +1273,7 @@
     if (!connected){ setStatus("Nog niet verbonden — even geduld.", "busy"); return; }
     if (!s){ ccSend({ type: "seat-take", seat: id }); return; }
     if (s.name === myName){
-      if (s.peerId === myPeerId){ setSeatMemo(null); ccSend({ type: "seat-leave" }); }
+      if (s.peerId === myPeerId) standUp();
       else ccSend({ type: "seat-take", seat: id }); // vanuit dit venster overnemen
       return;
     }
@@ -1316,7 +1379,7 @@
   });
   $("dlg-thread").addEventListener("close", () => { openItem = null; editingNote = null; confirmDel = null; });
   ["dlg-pick", "dlg-thread", "dlg-lib", "dlg-members", "dlg-guests"].forEach(id => $(id).addEventListener("click", e => { if (e.target === $(id)) $(id).close(); }));
-  $("btn-standup").addEventListener("click", () => { setSeatMemo(null); ccSend({ type: "seat-leave" }); });
+  $("btn-standup").addEventListener("click", standUp);
   $("btn-mute").addEventListener("click", () => { micMuted = !micMuted; applyMicMute(); renderVoicebar(); renderScenes(); });
   $("btn-deafen").addEventListener("click", () => { deafened = !deafened; applyDeafen(); renderVoicebar(); });
   $("btn-locate").addEventListener("click", () => {
@@ -1353,7 +1416,7 @@
     $("cc-btn-server-apply").addEventListener("click", () => {
       const v = ($("cc-server-url").value || "").trim(); if (!v) return;
       ccServerUrl = v; try { localStorage.setItem(CC_SETTINGS_KEY, JSON.stringify({ serverUrl: v })); } catch (e){}
-      if (voiceRoom) leaveVoice();
+      leaveVoice();
       ccIntentionalClose = true; if (ccSocket) try { ccSocket.close(); } catch (e){}
       connect();
     });
